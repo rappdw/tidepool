@@ -18,6 +18,12 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15]
         python: ["3.9", "3.x"]
+        # macOS arm64 hosted runners are capacity-constrained and this job was
+        # repeatedly never picked up. macOS is covered at 3.9, the version
+        # tidepool runs on; the latest Python is covered on Ubuntu.
+        exclude:
+          - os: macos-15
+            python: "3.x"
     steps:
       - uses: actions/checkout@v4
         with:
