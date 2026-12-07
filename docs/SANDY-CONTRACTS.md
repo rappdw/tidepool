@@ -1,0 +1,99 @@
+# The sandy contracts tidepool uses
+
+Read from sandy's `SPEC_INTROSPECTION.md` and `SPECIFICATION.md` at sandy `2.12.1-dev` (introspection `schema_version` 4), on 2026-12-07. Sandy's spec is the authority: when in doubt, re-read it there (`https://github.com/rappdw/sandy`) rather than trusting this summary.
+
+Nothing outside this file is stable. In particular, tidepool never reads `~/.sandy` directly.
+
+## 1. `sandy --print-state light`
+
+`--print-state` reports a host's sandboxes and running sessions. The `light` mode skips the expensive per-sandbox walks and the batched `docker inspect`, so it is the mode meant for pollers.
+
+**Stream contract** (guaranteed since 1.7.0): stdout carries exactly one JSON document and nothing else; stderr is empty; no TTY is needed and there are no prompts; it works when nobody is attached. A strict parser (`json.loads`) may read stdout directly.
+
+> **Honest bound, from sandy's spec:** the contract covers only what sandy writes. Bytes a shell writes to the same stdout before sandy runs, such as a login shell's prompt hook emitting a terminal-title escape, are outside it. Over SSH this is the realistic failure: run the command in a way that avoids interactive shell start-up, and treat a parse failure as a per-host error that shows the first bytes received.
+
+**Versioning:** additive fields appear without a version bump, so ignore unknown fields. Removing an emitted field bumps `schema_version`, and that ships first in a release candidate, with an issue opened in each known consumer's repo. **Once `rappdw/tidepool` exists, register it as a known consumer** by opening an issue in `rappdw/sandy` that says what it reads. Check `schema_version` and refuse, with a clear message, any version tidepool wasn't written for; 4 is current.
+
+### Fields tidepool needs
+
+Top level:
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | integer, 4 today |
+| `host_id`, `host_id_source` | Advisory host label: `SANDY_HOST_ID` from the environment, else `uname -n`, else `null`. Added for exactly this case, aggregating several hosts. **A label, not an identity**: hostnames are neither unique nor fixed. |
+| `docker_reachable` | `false` means the container list below is empty because Docker could not be asked, not because nothing is running. |
+| `sandboxes[]` | Every sandbox on the host, running or not. |
+| `running_containers[]` | Running sandy containers. |
+
+Per `sandboxes[]` entry: `name` (the slug, `<basename>-<8 hex>`, derived from the workspace path, **so the same path on two hosts gives the same name**), `workspace_path`, `workspace_exists`, `agents` (for example `["claude"]`; `null` means unknown, not "claude"), `last_used_at`.
+
+Per `running_containers[]` entry:
+
+| Field | Meaning |
+|---|---|
+| `sandbox` | Join key to `sandboxes[].name`. |
+| `daemon` | `true` for an attachable `sandy --start` session; `false` for a foreground or foreign container, which cannot be attached. |
+| `attached_clients` | tmux's attached-client count for daemon sessions; `null` for non-daemon. `0` is a real value. |
+| `started_at` | ISO-8601, UTC. |
+| `updated_at` | Set when `sandy --update-sessions` restarted the session for an image update; `null` otherwise. |
+
+Throughout sandy's machine output, **`null` means unknown**, never "not applicable". Show it as unknown.
+
+Abridged example (full mode; light mode omits fields such as `image_stale` and `size_bytes`):
+
+```json
+{
+  "schema_version": 4,
+  "host_id": "drapp-mbp",
+  "host_id_source": "hostname",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "zork-3dfda686",
+      "workspace_path": "/Users/drapp/dev/foo/zork",
+      "workspace_exists": true,
+      "agents": ["claude"],
+      "last_used_at": "2026-04-20T14:45:00Z"
+    }
+  ],
+  "running_containers": [
+    {
+      "name": "sandy-zork-3dfda686",
+      "sandbox": "zork-3dfda686",
+      "daemon": true,
+      "attached_clients": 1,
+      "started_at": "2026-04-20T14:00:00Z",
+      "updated_at": null
+    }
+  ]
+}
+```
+
+Before writing fixtures, compare this with a real `sandy --print-state light` from one of Dan's hosts (ask him for one) and with the full example in sandy's spec. This abridged copy drops many fields.
+
+## 2. `sandy --attach --workspace PATH`
+
+Attaches an interactive client to a running daemon session. It needs a TTY, so use `ssh -t`.
+
+| Exit | Meaning | Retry loop should |
+|---|---|---|
+| `0` | The session ended while attached. | stop |
+| `3` | Clean detach; the session is still running. | stop (the user chose to leave) |
+| `4` | No such session. | stop, and say the session is gone |
+| anything else, e.g. SSH's `255` | The connection or client failed. | wait briefly and reattach |
+| no exit code (killed by a signal) | **Carries no information about the session.** | re-run `--attach` (it returns `4` if the session is really gone) or re-check `--print-state`; never treat it as "gone" |
+
+**The last attach wins:** a new client displaces the one already attached, and there is no mirroring.
+
+Sandy's daemon guide puts connection resilience "below sandy": the session survives any client drop, and keeping the link alive is the transport's job (SSH keepalives plus retry, Eternal Terminal, and so on). Sandy needs no changes for any of them.
+
+## 3. `sandy --print-version`
+
+One JSON document with `schema_version`, `version`, `commit` and `full_version`. It is a cheap reachability and version probe. `sandy --version` prints exactly `sandy <full_version>` and is understood by every sandy version.
+
+## Not contracts
+
+- Anything under `~/.sandy` other than through the commands above.
+- Container names, Docker labels, and sandy's tmux socket or session layout inside the container.
+- `--start` and `--stop` are out of scope for tidepool. Their exit codes are a published contract if that ever changes.
