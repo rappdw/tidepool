@@ -67,6 +67,53 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
 
 **What a session entry shows.** At least: host, workspace (short and full path), agents, whether anyone is attached (`attached_clients`), and when it started. `null` from sandy means unknown and is shown as unknown. Live status (agent working versus waiting on you) is the part of herder's list Dan liked; `--print-state` does not report it today (open question 4).
 
+### 3.1 The tidepool document (`schema_version` 1)
+
+The core's output, and the only thing renderers read (D9). `tidepool/merge.py` builds it from one result per configured host; `tidepool list --json` (step 03) prints it. Written with step 02, 2026-12-07.
+
+**Encoding.** One JSON object, UTF-8, written by tidepool as 2-space-indented JSON with non-ASCII characters escaped (`\uXXXX`) and a final newline. Key order is as listed below; consumers must not depend on it.
+
+**Versioning.** `schema_version` is an integer, `1` here. Adding a field (top level, host entry, session entry, error object) does not change it; removing or renaming a field, or changing a field's type or meaning, raises it. Consumers ignore fields they do not know and refuse, with a message naming both versions, a `schema_version` they were not written for. Throughout, `null` means unknown, as in sandy's output; it never means "no" or a default.
+
+**Times.** Every time is a string `YYYY-MM-DDTHH:MM:SSZ`: UTC, whole seconds (a fraction is dropped, not rounded), with a literal `Z` (D15). Times from sandy are accepted only in the form `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)` and converted to UTC; anything else becomes `null` and the host gets a warning naming the field and value.
+
+**Top level.**
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | integer | `1`. |
+| `generated_at` | time | When tidepool built the document. |
+| `hosts` | list of host entries | One per configured host, in the order tidepool was given them (the config file's order). Every configured host appears, whether it answered or not. |
+| `sessions` | list of session entries | Every attachable session on every host that answered. Ordered by the host's position in `hosts`, then by `sandbox` (code-point order). |
+
+**Host entry.** Every key is always present.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `alias` | string | The host as tidepool knows it: the SSH alias from the config. **The host's identity** (D10). Unique within `hosts`. |
+| `status` | `"ok"` or `"error"` | `"ok"`: sandy answered with a document tidepool understood. `"error"`: it did not; see `error`. |
+| `error` | object or `null` | `null` when `status` is `"ok"`. Otherwise `{"kind": string, "message": string}`. `message` is one human sentence (for unparseable output it includes the first bytes received, escaped). `kind` is a short machine label; the set is open and grows additively, and consumers treat a kind they do not know as a generic failure and show `message`. Kinds today: `not-json` (output was not exactly one JSON document), `unsupported-schema` (sandy's `schema_version` is not one tidepool reads), `bad-shape` (the document broke sandy's schema). Step 03 adds the kinds for SSH and sandy failures. |
+| `host_id` | string or `null` | sandy's advisory `host_id`: **a label only**, never a key. Two hosts may carry the same label. `null` when sandy gave none or `status` is `"error"`. |
+| `host_id_source` | string or `null` | sandy's `host_id_source`, carried as is. |
+| `docker_reachable` | boolean or `null` | sandy's `docker_reachable`. `false` means sandy could not ask Docker, so the host's sessions are unknown, which is not the same as "no sessions". `null` when `status` is `"error"`. |
+| `unattachable` | list | Running daemon sessions on this host that cannot be attached, ordered by `sandbox` (entries for the same sandbox keep sandy's order). Each: `sandbox` (string), `container` (string or `null`), `reason` (`no-sandbox-entry`, `workspace-unknown` or `duplicate-session`; open set, as for error kinds), `message` (string), `attached_clients` (integer or `null`), `started_at` and `updated_at` (time or `null`). Empty when `status` is `"error"`. |
+| `warnings` | list of strings | Problems that did not stop the host, such as a time sandy reported in a form tidepool does not accept. Empty when there are none. |
+
+**Session entry.** Every key is always present. A session's key is the pair (`host`, `sandbox`) (D10); the pair is unique in `sessions`, and the same `sandbox` on two hosts is two sessions.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `host` | string | The `alias` of the host entry it belongs to. |
+| `sandbox` | string | sandy's sandbox name (slug). |
+| `workspace_path` | string | The path to pass to `sandy --attach --workspace`. Never `null`. |
+| `workspace_exists` | boolean or `null` | sandy's `workspace_exists`. |
+| `agents` | list of strings or `null` | sandy's `agents`, in sandy's order; `null` is unknown, `[]` is none. |
+| `attached_clients` | integer or `null` | Clients attached now. `0` is a real value; greater than `0` means attaching will displace someone (D24). |
+| `started_at` | time or `null` | When the session's container started. |
+| `updated_at` | time or `null` | When `sandy --update-sessions` last restarted it; `null` if never or unknown. |
+| `last_used_at` | time or `null` | sandy's `last_used_at` for the sandbox. |
+| `container` | string or `null` | sandy's container name, for diagnostics only; not a contract of sandy's and not a key. |
+
 ## 4. Known limits
 
 - **The build machine has no real hosts.** Development happens inside a sandy sandbox, where SSH to Dan's hosts, iTerm2, and running `tmux`, `docker` or `sandy --start|--stop|--attach` are unavailable or unsafe. Everything is tested against recorded `--print-state` fixtures and fake `ssh` executables. Anything needing a real host or iTerm2 is a check Dan runs on his Mac, with the exact command and the expected result.

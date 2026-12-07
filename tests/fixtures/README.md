@@ -17,3 +17,17 @@ real output. Hosts are `host-a`/`host-b`, user is `user`, paths are under
 
 When a real sample is supplied, sanitise it and add it as `light-real-<hostkind>.json`
 rather than editing these.
+
+## merge/
+
+| File | Content |
+|---|---|
+| `document-six-hosts.json` | Golden tidepool document (`docs/DESIGN.md` 3.1), with `generated_at` fixed at `2026-12-07T12:00:00Z`. |
+
+Built from six inputs, in this order: `host-c` from `light-two-sessions.json`;
+`host-a` from `light-spec-example.json`; `host-d` from `light-unattachable.json`;
+`host-e` from the noisy bytes `\x1b]0;user@host-e: ~\x07{"schema_version": 4}\n`
+(a `not-json` failure); `host-f` from `light-docker-unreachable.json`; `host-g` from
+`{"schema_version": 5}` (an `unsupported-schema` failure).
+
+Regenerate only when the document format changes on purpose, and review the diff.

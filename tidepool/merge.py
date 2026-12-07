@@ -1,0 +1,160 @@
+"""Merge per-host results into the tidepool document (docs/DESIGN.md 3.1).
+
+Pure: no clock, no I/O.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+from tidepool.printstate import HostState, PrintStateError, parse_print_state
+from tidepool.utctime import format_utc, normalize_utc
+
+DOCUMENT_SCHEMA_VERSION = 1
+
+
+@dataclass(frozen=True)
+class HostError:
+    kind: str
+    message: str
+
+    def __post_init__(self) -> None:
+        for name in ("kind", "message"):
+            v = getattr(self, name)
+            if not isinstance(v, str) or v == "":
+                raise ValueError(f"HostError.{name} must be a non-empty string")
+
+
+@dataclass(frozen=True)
+class HostResult:
+    alias: str
+    state: Optional[HostState] = None
+    error: Optional[HostError] = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.alias, str) or self.alias == "":
+            raise ValueError("HostResult.alias must be a non-empty string")
+        if (self.state is None) == (self.error is None):
+            raise ValueError(
+                f"host {self.alias}: exactly one of state and error must be set"
+            )
+        if self.state is not None and not isinstance(self.state, HostState):
+            raise TypeError("HostResult.state must be a HostState")
+        if self.error is not None and not isinstance(self.error, HostError):
+            raise TypeError("HostResult.error must be a HostError")
+
+    @classmethod
+    def from_output(cls, alias: str, raw: bytes) -> "HostResult":
+        try:
+            return cls(alias, state=parse_print_state(raw))
+        except PrintStateError as e:
+            return cls(alias, error=HostError(e.kind, e.message))
+
+
+def _shown(value: str) -> str:
+    return json.dumps(value if len(value) <= 64 else value[:64] + "...")
+
+
+def _time(
+    value: Optional[str], sandbox: str, field: str, warnings: List[str]
+) -> Optional[str]:
+    out = normalize_utc(value)
+    if value is not None and out is None:
+        warnings.append(
+            f"{sandbox}: {field} {_shown(value)} is not an ISO-8601 time; "
+            "shown as unknown"
+        )
+    return out
+
+
+def _host_entry(result: HostResult, sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
+    state = result.state
+    if state is None:
+        err = result.error
+        assert err is not None
+        return {
+            "alias": result.alias,
+            "status": "error",
+            "error": {"kind": err.kind, "message": err.message},
+            "host_id": None,
+            "host_id_source": None,
+            "docker_reachable": None,
+            "unattachable": [],
+            "warnings": [],
+        }
+    warnings: List[str] = []
+    seen = set()
+    for s in sorted(state.sessions, key=lambda s: s.sandbox):
+        if s.sandbox in seen:
+            raise ValueError(
+                f"host {result.alias}: duplicate session for sandbox {s.sandbox}"
+            )
+        seen.add(s.sandbox)
+        sessions.append(
+            {
+                "host": result.alias,
+                "sandbox": s.sandbox,
+                "workspace_path": s.workspace_path,
+                "workspace_exists": s.workspace_exists,
+                "agents": None if s.agents is None else list(s.agents),
+                "attached_clients": s.attached_clients,
+                "started_at": _time(s.started_at, s.sandbox, "started_at", warnings),
+                "updated_at": _time(s.updated_at, s.sandbox, "updated_at", warnings),
+                "last_used_at": _time(
+                    s.last_used_at, s.sandbox, "last_used_at", warnings
+                ),
+                "container": s.container,
+            }
+        )
+    unattachable = []
+    for u in sorted(state.unattachable, key=lambda u: u.sandbox):
+        unattachable.append(
+            {
+                "sandbox": u.sandbox,
+                "container": u.container,
+                "reason": u.reason,
+                "message": u.message,
+                "attached_clients": u.attached_clients,
+                "started_at": _time(u.started_at, u.sandbox, "started_at", warnings),
+                "updated_at": _time(u.updated_at, u.sandbox, "updated_at", warnings),
+            }
+        )
+    return {
+        "alias": result.alias,
+        "status": "ok",
+        "error": None,
+        "host_id": state.host_id,
+        "host_id_source": state.host_id_source,
+        "docker_reachable": state.docker_reachable,
+        "unattachable": unattachable,
+        "warnings": warnings,
+    }
+
+
+def build_document(
+    results: Sequence[HostResult], generated_at: datetime
+) -> Dict[str, Any]:
+    stamp = format_utc(generated_at)
+    hosts: List[Dict[str, Any]] = []
+    sessions: List[Dict[str, Any]] = []
+    aliases = set()
+    for r in results:
+        if not isinstance(r, HostResult):
+            raise TypeError("results must contain only HostResult")
+        if r.alias in aliases:
+            raise ValueError(f"duplicate host alias {r.alias}")
+        aliases.add(r.alias)
+        hosts.append(_host_entry(r, sessions))
+    return {
+        "schema_version": DOCUMENT_SCHEMA_VERSION,
+        "generated_at": stamp,
+        "hosts": hosts,
+        "sessions": sessions,
+    }
+
+
+def dumps_document(document: Mapping[str, Any]) -> str:
+    return json.dumps(document, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
