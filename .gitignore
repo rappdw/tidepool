@@ -1,0 +1,8 @@
+# The /step orchestrator's log of choices made while the operator is away. Never committed.
+decisions/
+
+__pycache__/
+*.pyc
+
+# Exploratory spikes: kept locally, never committed.
+spikes/

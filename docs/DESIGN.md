@@ -1,27 +1,49 @@
-# tidepool design
+# tidepool: design
 
-Written 2026-12-07 from a working session with Dan in the sandy repo. The decisions below were settled there; the open questions were not.
+Written 2026-12-07 from a working session with Dan in the sandy repo, and restructured the same day for the `/step` build loop. The sandy interfaces tidepool may use are in `docs/SANDY-CONTRACTS.md`; this document does not repeat them.
 
-## Problem
+## 1. What this is
 
 Dan runs sandy in daemon mode (`sandy --start`) on several hosts: a Mac laptop, a DGX Spark and a Proxmox VM. Each session is a container with a tmux session inside, and he reaches each one with its own terminal running `sandy --attach`. With many sessions open, there is no single view of what is running where, and switching means finding the right terminal.
 
-What he wants: one window with every session listed down the left side, so he can pick one and be in it. tmux stays inside each sandy session, unchanged.
+tidepool gives him one window with every session listed down the left side, so he can pick one and be in it. tmux stays inside each sandy session, unchanged. It runs on Dan's Mac and needs only SSH access and sandy on each host.
 
-## Decisions
+It is not a session manager: it does not start, stop or move sessions, and it installs nothing on the hosts.
 
-| Decision | Why |
-|---|---|
-| **A separate project, not part of sandy** | Sandy's rules keep consumer-specific code out of sandy and keep sandy single-host. sandy-ui and lore are separate consumers of `--print-state` in the same way. |
-| **Do not use herder** (herder.sh, a multi-machine agent dashboard) | It only shows agent sessions it launched itself and has no way to adopt an existing tmux session. Adding that means a fork touching its wire protocol and every client (Mac, iOS, TUI, GTK), against a fast-moving pre-1.0 upstream whose rules reject this kind of change. |
-| **Do not use mosh for reconnects** | Dan tried it. Mosh syncs only the visible screen, so the terminal's own scrollback is lost by design. It also filters escape sequences sandy's tmux relies on: OSC 52 clipboard and passthrough. |
-| **Reconnect with plain SSH in a retry loop** | It is zero-install and byte-exact, so clipboard and passthrough behave as over a normal SSH session. Eternal Terminal (`et`) is the alternative if invisible reconnects are wanted later. |
-| **iTerm2 as the first front end** | Dan already uses it. Left-side tabs give the list; Dynamic Profiles let a generator create and refresh one profile per session. |
-| **Do not build on sandy-ui first** | Over VS Code Remote-SSH it is laggy for Dan. The suspected but unverified cause is sandy-ui posting every terminal output chunk to its webview unbatched (`src/terminal/supervisor.ts` in sandy-ui 0.8.3). That is a sandy-ui fix, separate from this project. |
-| **Keep VS Code for file windows** | Dan likes viewing files in their own windows. `code --remote ssh-remote+<host> <path>` opens them from the Mac. iTerm2's Semantic History may hand clicked paths to it (see open questions). |
-| **Name: tidepool** | It fits sandy's hermit-crab mascot: the place you look down and see all the crabs at once. |
+## 2. Decisions
 
-## Architecture
+The operator's decisions. No agent changes a row. A row marked `ASSUMED` was proposed by an agent and is not yet confirmed; no step starts while one remains. Dan confirms a row by changing `ASSUMED` to `CONFIRMED`.
+
+| Id | Decision | Why | Status |
+|---|---|---|---|
+| D1 | **A separate project, not part of sandy.** | Sandy's rules keep consumer-specific code out of sandy and keep sandy single-host. sandy-ui and lore are separate consumers of `--print-state` in the same way. | CONFIRMED |
+| D2 | **tidepool uses only sandy's published contracts** (`--print-state light`, `--print-version`, `--attach --workspace PATH` and its exit codes, as recorded in `docs/SANDY-CONTRACTS.md`). Nothing of sandy's under `~/.sandy` is read, and no sandy code is copied. **When tidepool needs a capability sandy does not publish, tidepool negotiates it with sandy**: it proposes a generic addition to sandy's contracts (one an unrelated second consumer would also want) and uses it only once sandy publishes it. It never scrapes around a gap. | Sandy guarantees only its published contracts, and sandy decides what it publishes. | CONFIRMED |
+| D3 | **Sandy stays single-host.** Host lists, SSH, merging and reconnecting all live in tidepool. | Same as D1. | CONFIRMED |
+| D4 | **Do not use herder** (herder.sh, a multi-machine agent dashboard). | It only shows agent sessions it launched itself and cannot adopt an existing tmux session. Adding that means a fork touching its wire protocol and every client, against a fast-moving pre-1.0 upstream whose rules reject this kind of change. | CONFIRMED |
+| D5 | **Do not use mosh. Reconnect with plain SSH in a retry loop** driven by sandy's attach exit codes. | Mosh syncs only the visible screen, so scrollback is lost, and it filters OSC 52 clipboard and passthrough sequences. Plain SSH is zero-install and byte-exact. Eternal Terminal (`et`) is the alternative if invisible reconnects are wanted later. | CONFIRMED |
+| D6 | **iTerm2 is the first front end.** Dynamic Profiles describe each session (name, colour, badge, command), and a script using iTerm2's Python API opens the sessions as tabs in the left tab bar, grouped into tab groups (D25). | Dan already uses iTerm2. Dynamic Profiles let a generator create and refresh profiles; the D18 spike (2026-12-07) showed tab groups give the left-bar "directory" Dan wants. | CONFIRMED |
+| D7 | **Do not build on sandy-ui first.** | Over VS Code Remote-SSH it is laggy for Dan (suspected, unverified: unbatched terminal output to its webview in sandy-ui 0.8.3). That is a sandy-ui fix, separate from this project. | CONFIRMED |
+| D8 | **Keep VS Code for file windows** (`code --remote ssh-remote+<host> <path>`). | Dan likes viewing files in their own windows. | CONFIRMED |
+| D9 | **Core and renderers are separate.** The core gathers and merges into tidepool's own versioned JSON document; renderers read only that document. Nothing front-end-specific is in the core. | A tmux picker or a sandy-ui tree may follow. | CONFIRMED |
+| D10 | **A session's key is (host as tidepool knows it, i.e. the SSH alias, sandbox name).** `host_id` from sandy is a display label only. | Sandbox names repeat across hosts; hostnames are neither unique nor fixed. | CONFIRMED |
+| D11 | **iTerm2 profile IDs are stable**, derived from host alias plus sandbox name. | A regenerated profile keeps its place instead of appearing as a duplicate. | CONFIRMED |
+| D12 | **Python ≥ 3.9, standard library only. No runtime or development dependencies** without asking Dan. **One exception, decided 2026-12-07:** the iTerm2 front end's script may use iTerm2's own `iterm2` Python module, running in iTerm2's Python runtime with the Python API enabled (D25). Nothing else in tidepool imports it. | 3.9 is what macOS's Command Line Tools ship as `/usr/bin/python3`, so tidepool runs on the Mac without Homebrew Python. Tab groups can only be made through the Python API. | CONFIRMED |
+| D13 | **The gate is `make check`**, which runs `python3 -m unittest` over `tests/` (no pytest). | Zero dependencies, consistent with D12. | CONFIRMED |
+| D14 | **Branches and CI:** steps merge into `build` through pull requests on green GitHub Actions CI; only Dan moves `main`. CI runs the gate on `ubuntu-24.04` and `macos-15`, at Python 3.9 and the latest 3.x. | tidepool runs on macOS but parses output from Linux and macOS hosts. | CONFIRMED |
+| D15 | **Timestamps are captured and stored in UTC; display is in the Mac's local timezone**, the operator's frame of reference. tidepool's JSON document and every stored value are UTC ISO-8601 with `Z`; renderers and messages convert at display time. Text that is not refreshed while shown (such as iTerm2 profile names) uses absolute times, never relative ones that go stale. | Hosts are in different places; sandy's own timestamps are UTC; one stored form keeps merging and sorting simple; the operator reads times in his own zone. | CONFIRMED |
+| D16 | **Name: tidepool.** | It fits sandy's hermit-crab mascot: the place you look down and see all the crabs at once. | CONFIRMED |
+| D17 | **One-line installer**: `curl -fsSL <url> \| bash`, in the manner of sandy's own installer. | Same install experience as sandy; nothing to set up by hand. | CONFIRMED |
+| D18 | **Sessions can be grouped into a hierarchy** of labels (for example `sandy` holding the sessions for sandy, sandy-ui and tidepool), regardless of which host each runs on. Groups come from configuration first; grouping from the UI is a later follow-on. | Related work spans hosts; the list should follow the work, not the machine. | CONFIRMED |
+| D19 | **The display name can be toggled between the sandbox slug and the workspace.** | Slugs are unique per host but cryptic; workspace paths are readable. | CONFIRMED |
+| D20 | **tidepool's configuration lives in `~/.sandy/tidepool.conf`** on the machine running tidepool. It is tidepool's own file; this does not license reading anything of sandy's in `~/.sandy` (D2). Format is INI (`configparser`), since `tomllib` is not in Python 3.9 (D12). | Keeps sandy-related configuration in one place for the operator. | CONFIRMED |
+| D21 | **There is a refresh key binding** that regenerates the session list in the front end. | Refreshing should not need a trip to a shell. | CONFIRMED |
+| D22 | **Live status (agent working / waiting / idle) becomes a published sandy contract**, through a feature request to sandy for a generic per-session activity field in `--print-state light`. tidepool shows it only once sandy publishes it (D2). | It is the part of a session list that matters most; the data exists in sandy but is not a contract. | CONFIRMED |
+| D23 | **File windows: tidepool ships a quick operator test** that shows whether iTerm2 Semantic History can open a clicked path from a remote session in VS Code (`code --remote ssh-remote+<host> <path>`). | Whether it works can only be seen on the Mac; decide on building more after the test. | CONFIRMED |
+| D24 | **Warn when a session has `attached_clients` > 0**, since attaching from tidepool displaces that client. | The last attach wins (sandy's behaviour); the warning stops surprises. | CONFIRMED |
+| D25 | **Groups appear as iTerm2 tab groups in the left tab bar**, built through iTerm2's Python API. The API makes top-level groups only: a nested group (for example `sandy/ui`) comes out beside its parent, and nesting is left to the operator by hand. Profile tags with `/` also give the full hierarchy in the Profiles menu. | Spike, 2026-12-07, iTerm2 3.7.9: tab groups were "the directory I wanted"; the API created `ui` beside `sandy`, not inside it, and the documented API has no call that moves a group into another. | CONFIRMED |
+| D26 | **A session's tab opens to a placeholder and attaches only when the operator presses Enter.** The placeholder shows host, workspace, start time and attached clients (with the D24 warning). | Filling a window with every session must not attach to all of them at once: that would displace other clients on every session (D24) and open one SSH connection each. | CONFIRMED |
+
+## 3. Shape
 
 ```
 hosts config ──► gather (ssh host sandy --print-state light, per host, in parallel, with a timeout)
@@ -37,19 +59,29 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
 ```
 
 - **gather**: runs one SSH command per host. A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
-- **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format. Version it from day one, since later front ends will read it.
+- **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format, versioned from day one, since later front ends will read it.
 - **renderers**: read only the merged document. iTerm2 is first; a tmux picker pane and a sandy-ui tree view are possible later.
-- **attach**: the retry loop described in `SANDY-CONTRACTS.md`. It lives in tidepool, not in each profile, so the policy is in one place and testable.
+- **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2. It lives in tidepool, not in each profile, so the policy is in one place and testable.
 
-## What a session entry should show
+**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`. Tests live in `tests/`, fixtures in `tests/fixtures/`.
 
-At least: host, workspace (short and full path), agents, whether anyone is attached (`attached_clients`), and when it started. Live status (agent working versus waiting on you) is the part of herder's list Dan liked, and `--print-state` does not report it today. Getting it means a generic sandy field; see the open questions.
+**What a session entry shows.** At least: host, workspace (short and full path), agents, whether anyone is attached (`attached_clients`), and when it started. `null` from sandy means unknown and is shown as unknown. Live status (agent working versus waiting on you) is the part of herder's list Dan liked; `--print-state` does not report it today (open question 4).
 
-## Open questions
+## 4. Known limits
 
-1. **Language.** The proposal is Python 3, standard library only. Confirm with Dan. It runs on the Mac; check what Python his Mac actually has rather than assuming.
-2. **Hosts config.** Proposal: a plain file at `~/.config/tidepool/hosts` with one SSH alias per line. Does the local Mac count as a host, through `localhost` or by running sandy directly?
-3. **Refresh.** Is `tidepool iterm` run by hand, from a launchd timer, or on demand from a key binding? How should profiles for sessions that have ended be removed or greyed out?
-4. **Live status.** The data exists: with `SANDY_CLAUDE_ACTIVITY=1` (the default), sandy records each Claude session's turn state (`working`, `waiting` on a permission prompt, `idle`, `ended`) in `~/.claude/activity/activity-latest.json` inside the sandbox, and `SANDY_CODEX_ACTIVITY` does the same for Codex. That file is **not** a published contract, so tidepool must not read it. The path is a generic sandy feature request: report per-session activity in `--print-state light`. sandy-ui would use it too, which is what sandy's second-consumer test asks for.
-5. **File windows.** Whether iTerm2 Semantic History can map a clicked path in a remote session to `code --remote ssh-remote+<host> <path>`. The path seen inside the container is the workspace path, because sandy mounts the workspace at the same path. Verify that before relying on it.
-6. **Displacing other clients.** Attaching from tidepool kicks off any other attached client. Should `list` warn when `attached_clients` is greater than 0?
+- **The build machine has no real hosts.** Development happens inside a sandy sandbox, where SSH to Dan's hosts, iTerm2, and running `tmux`, `docker` or `sandy --start|--stop|--attach` are unavailable or unsafe. Everything is tested against recorded `--print-state` fixtures and fake `ssh` executables. Anything needing a real host or iTerm2 is a check Dan runs on his Mac, with the exact command and the expected result.
+- **Python 3.9 compatibility is proved in CI, not locally.** The sandbox has a newer Python; the gate parses every source file with `ast.parse(..., feature_version=(3, 9))` as a best-effort local guard.
+- **The last attach wins.** Opening a session in tidepool displaces any other attached client. This is sandy's behaviour; tidepool documents it.
+- **Fixtures come from sandy's spec until Dan supplies real output.** They must be compared with a real `sandy --print-state light` from one of his hosts, with real hostnames, users and paths replaced.
+
+## 5. Open questions
+
+1. ~~Language.~~ Settled as D12.
+2. **Hosts config.** Location settled as D20 (`~/.sandy/tidepool.conf`, INI). Still open: does the local Mac count as a host, through `localhost` or by running sandy directly? And is it safe to keep this file in `~/.sandy`, that is, does any sandy command clean or rewrite that directory? To be confirmed with sandy (D2).
+3. **Refresh.** A key binding exists (D21). Still open: how the binding runs a command in iTerm2 (a key action, a Python API script, or a coprocess; to be researched against iTerm2's documentation), whether a launchd timer refreshes as well, and how profiles for sessions that have ended are removed or greyed out. iTerm2's documentation does not say what happens to an open tab when its dynamic profile disappears from the file.
+4. ~~Live status.~~ Settled as D22. Background: with `SANDY_CLAUDE_ACTIVITY=1` (the default), sandy records each Claude session's turn state (`working`, `waiting` on a permission prompt, `idle`, `ended`) in `~/.claude/activity/activity-latest.json` inside the sandbox, and `SANDY_CODEX_ACTIVITY` does the same for Codex. That file is not a published contract, so tidepool does not read it.
+5. ~~File windows.~~ Settled as D23: an operator test comes first. The path seen inside the container is the workspace path, because sandy mounts the workspace at the same path.
+6. ~~Displacing other clients.~~ Settled as D24. Still open: whether `attach` itself warns (it would need a `--print-state` call before attaching, and after a network drop the count may still include tidepool's own dead client), or only `list` and the profile names do.
+7. ~~Which local time.~~ Settled as D15: the Mac's timezone.
+8. ~~Where the hierarchy appears.~~ Settled as D25 and D26 from the spike in `spikes/d18-groups/` (results in its README).
+9. **Tab titles.** In the spike, the shell (and in real use, sandy's tmux over SSH) replaces the profile name in the tab title, so tabs show e.g. `~ (zsh)`. Setting the profile's Title to the profile name and turning off "Applications in terminal may change the title" on an ordinary profile did not help (2026-12-07). Unresolved; the tab group, badge and colour still identify a session. Deferred by Dan.

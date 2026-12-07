@@ -1,0 +1,186 @@
+# tidepool: build plan
+
+The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sandy contracts in `docs/SANDY-CONTRACTS.md`. Each step below is a brief: what must be true when the step is done. How to build it is the planner's job, written to `steps/NN-<slug>.md`.
+
+## Status
+
+| Step | Title | Depends on | Status |
+|---|---|---|---|
+| 01 | Parse one host's print-state | — | todo |
+| 02 | Merge hosts into the tidepool document | 01 | todo |
+| 03 | Config, gather over SSH, and `tidepool list` | 02 | todo |
+| 04 | Attach wrapper with retry loop | 01 | todo |
+| 05 | Groups and display names | 03 | todo |
+| 06 | iTerm2 front end: profiles and tab groups | 04, 05 | todo |
+| 07 | Refresh key binding | 06 | todo |
+| 08 | One-line installer | 03, 04, 06 | todo |
+| 09 | User docs and Mac check list | 07, 08 | todo |
+
+Not scheduled: live status (D22). It waits for sandy to publish a per-session activity field; the operator adds a step when it does.
+
+Status is `todo` or `done`. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
+
+## Loop settings
+
+| Setting | Value |
+|---|---|
+| Integration branch | `build` |
+| CI | required |
+| Round cap | 4 failed verify rounds, then stop and ask |
+
+`CI: required` means a step's pull request is merged only after every workflow run for its head commit has passed. Set it to `none` only if the operator decides to merge on the verifier's verdict alone.
+
+## The count
+
+The orchestrator appends one line to `COUNT.jsonl` in each step's commit:
+
+    {"step": "01", "title": "<Title>", "rounds": 1, "verdicts": ["PASS"],
+     "stops": [], "human_items": 0, "started": "<UTC time>", "finished": "<UTC time>",
+     "tokens": {"planner": null, "implementer": null, "verifier": null}}
+
+It is written on one line. `rounds` counts verify rounds. `stops` lists each stop with its reason. `human_items` counts what went to the operator. A token count the runtime does not report is `null`.
+
+## Conventions for every step
+
+- **The gate is `make check`** and it must pass with nothing loosened: no skipped, deleted or weakened test, and no existing test edited unless the brief names it.
+- **Every acceptance criterion has a test that would fail if the behaviour were removed.** A test that only exercises a fake proves nothing.
+- **Faked and real are stated.** Each step's plan says, for each criterion, whether its proof is against a fake or the real thing.
+- **Stay inside the step.** Leave later steps' work alone even when it would be easy to do now.
+- **Documentation moves with the code.** A step that changes what a user sees updates the document that describes it.
+- **Python 3.9, standard library only.** No new dependency, runtime or development, without the operator.
+- **No real host, SSH, `tmux`, `docker`, `sandy` or iTerm2 is touched**, by tests or by agents. They are faked with fixtures and fake executables on a test-local `PATH`. What only a real host can show becomes an item in the step's report for Dan to check on his Mac, with the exact command and the expected output.
+- **No real names, hostnames, usernames, home paths, IPs or tokens** in any committed file, fixtures included.
+- **Only sandy's published contracts** (`docs/SANDY-CONTRACTS.md`) are used. A need they do not cover stops the step and goes to the operator as a proposed generic sandy feature (D2), not worked around.
+- **Configuration is `~/.sandy/tidepool.conf`, INI, read with `configparser`** (D20). Tests point tidepool at a config in a temporary directory, never the real one.
+- **Timestamps are stored and emitted in UTC; renderers convert them for display only** (D15).
+
+---
+
+## Step 01: Parse one host's print-state
+
+**Goal.** A pure function turns the raw stdout bytes of one host's `sandy --print-state light` into either that host's attachable sessions or a precise error, without any I/O.
+
+**Build.** The `tidepool` package skeleton (runnable as `python3 -m tidepool`, which for now prints usage), a parser module, and fixtures under `tests/fixtures/`.
+
+**Research.** Read sandy's `SPEC_INTROSPECTION.md` at `https://github.com/rappdw/sandy` for the full `--print-state` example and the light mode's field list, and compare it with `docs/SANDY-CONTRACTS.md`. Record any difference. Fixtures are built from the spec until Dan supplies a real sample; say in the plan which fixtures are spec-derived.
+
+**Acceptance.**
+- Valid schema-4 output yields one session per `running_containers[]` entry with `daemon: true`, joined to its `sandboxes[]` entry for the workspace path; non-daemon containers are not sessions.
+- Unknown fields are ignored; `null` values come through as unknown, not as defaults (for example `agents: null` is not `["claude"]`, `attached_clients: 0` is distinct from `null`).
+- A `schema_version` other than 4 gives an error that names the version received and the version supported.
+- Output that is not exactly one JSON document (a banner or an escape sequence before it, trailing text, empty output) gives a parse error carrying the first bytes received, printable-escaped and bounded in length; the parser never searches for JSON inside the noise.
+- `docker_reachable: false` is reported as such, distinct from "no sessions running".
+- A running daemon container whose sandbox has no `sandboxes[]` entry is reported, not dropped silently.
+
+## Step 02: Merge hosts into the tidepool document
+
+**Goal.** Per-host results (sessions or errors) merge into one versioned tidepool JSON document that every renderer reads.
+
+**Build.** A merge module and a written description of the document's format (schema version 1) in `docs/DESIGN.md` section 3.
+
+**Acceptance.**
+- Sessions are keyed by (host alias, sandbox name); the same sandbox name on two hosts gives two distinct sessions.
+- A failed host appears as a host entry with its error; the other hosts' sessions are all present.
+- The document carries its own `schema_version` and a generation time in UTC ISO-8601 with a `Z` suffix.
+- Output is deterministic for the same input apart from the generation time (stable ordering of hosts and sessions), proved by comparing against a golden file.
+- `host_id` from sandy is carried as a label; the host's identity is the alias.
+
+## Step 03: Config, gather over SSH, and `tidepool list`
+
+**Goal.** `tidepool list` reads the hosts from `~/.sandy/tidepool.conf`, asks every host in parallel, and prints every session; `tidepool list --json` prints the merged document; a down host never stops the others.
+
+**Build.** The config loader (D20), the SSH gather with a per-host timeout, error classification, and the `list` subcommand.
+
+**Research.** The rest of open question 2 in `docs/DESIGN.md` (whether the local Mac is a host, and whether `~/.sandy` is a safe home for the file) must be answered before this step is planned; if it is still open, the planner stops and asks. Check how to run a remote command over SSH so that a login shell's start-up output is avoided where possible, and how `~/.local/bin/sandy` is reached on Linux and macOS hosts, from `ssh(1)` documentation rather than memory.
+
+**Acceptance.**
+- The config file's location defaults to `~/.sandy/tidepool.conf` and can be overridden (option or environment variable) so tests never read the real one; a missing or malformed file gives a clear message naming the file and the problem.
+- The remote command calls sandy in a way that works when `~/.local/bin` is not on the non-interactive `PATH`; the exact argv sent to `ssh` is asserted.
+- With a fake `ssh` on `PATH`: a host whose sandy is missing is reported as "sandy not found"; a host whose sandy exits 1 with the bash-5 advice has that message surfaced; a host that sleeps past the timeout is reported as timed out while other hosts complete; SSH exit 255 is reported as unreachable.
+- A host printing noise before the JSON is reported with the first bytes (from step 01), not guessed at.
+- Hosts are queried in parallel: total time with several slow fake hosts is close to the slowest, not the sum.
+- `list` shows host, short workspace, agents, attached clients and start time (in local time, per D15), with `null` shown as unknown; a session with `attached_clients` > 0 carries a visible warning that attaching will displace that client (D24); `list --json` output equals the step 02 document; the exit status distinguishes "all hosts answered" from "some hosts failed".
+
+## Step 04: Attach wrapper with retry loop
+
+**Goal.** `tidepool attach <host> <workspace>` runs `ssh -t <host> sandy --attach --workspace <path>` and reattaches or stops exactly as `docs/SANDY-CONTRACTS.md` section 2 prescribes.
+
+**Build.** A pure decision function (exit status → stop, gone, or retry after a delay), the loop around it, and the `attach` subcommand.
+
+**Research.** Whether `attach` warns before displacing an attached client is open question 6; if it is still open, plan without the warning and say so.
+
+**Acceptance.**
+- The decision for each row of the contract's exit-code table is asserted: 0 stops, 3 stops, 4 stops and says the session is gone, any other code (including 255) retries, and death by signal retries and never means "gone".
+- Retries back off with a bounded delay and a message telling the user it is reconnecting; Ctrl-C during the wait exits cleanly.
+- **Placeholder mode (D26):** with an option, `attach` first shows host, workspace, start time in local time and attached clients (with the D24 warning when greater than 0, from the information it is given on its command line, not a fresh query), and connects only when Enter is pressed; Ctrl-D or closing the tab leaves without connecting.
+- The workspace path is quoted safely for the remote shell: a path with spaces or shell metacharacters reaches the fake `sandy` intact.
+- The same "sandy by full path" approach as step 03 is used (shared, not duplicated).
+- End-to-end with a fake `ssh` that returns a scripted sequence of exit codes, the loop makes the expected number of attempts and exits with the expected status.
+
+## Step 05: Groups and display names
+
+**Goal.** Configuration can place sessions into a hierarchy of labelled groups across hosts (D18) and choose whether a session is named by its slug or its workspace (D19); the result is carried in the core document so every front end can use it.
+
+**Build.** Group and display-name settings in the config, their resolution onto each session in the merged document, and their use in `tidepool list`.
+
+**Acceptance.**
+- A config naming a group (for example `sandy`, with a nested `sandy/ui`) and rules matching workspaces places matching sessions from different hosts in the same group; a session matching no rule lands in a documented default (ungrouped).
+- The matching rule is defined precisely (for example by workspace basename or path pattern) and its precedence when two rules match is deterministic and tested.
+- The display-name setting switches every session's name between slug and workspace; the default is documented; two sessions that would share a display name are disambiguated (for example by host).
+- The document's schema (step 02) gains the group path and display name additively, and its description in `docs/DESIGN.md` is updated.
+- `list` groups its output by group path.
+
+## Step 06: iTerm2 front end: profiles and tab groups
+
+**Goal.** `tidepool iterm` writes one iTerm2 Dynamic Profile per session, and an iTerm2 Python API script opens the sessions as tabs grouped into tab groups in the left tab bar (D6, D25), each tab starting in placeholder mode (D26).
+
+**Build.** Three parts, kept apart so most of it is testable here:
+- a pure layout function (standard library): merged document → profiles, and the ordered list of groups and their tabs;
+- the `iterm` subcommand, which writes the profiles file atomically;
+- a thin iTerm2 script (`iterm2` module, the D12 exception) that reads the layout and applies it: creates the window, tabs and tab groups. It contains no decisions of its own.
+
+**Research.** Read iTerm2's own documentation: Dynamic Profiles, Profiles > General (Tags, Title, Subtitle, "Applications in terminal may change the title"), Tab Groups, and the Python API pages for `Window`, `Tab`, `TabGroup` and `async_get_app`. Record what you read and its date. Start from the spike in `spikes/d18-groups/` and its results: the App object must be fetched before creating tabs; the API cannot nest groups; the shell or tmux replaces the profile name in the tab title, and the title settings tried in the spike did not stop it (open question 9, deferred): do not promise the session name in the tab title; the group, badge and colour carry identity. Open question 3 (how a tab whose session ended is shown, and whether refresh reuses the window or opens a new one) must be answered by the operator before this step is planned; if it is still open, the planner stops and asks.
+
+**Acceptance.**
+- Profile GUIDs are derived deterministically from (host alias, sandbox name): regenerating from the same input gives identical GUIDs, and the same sandbox name on two hosts gives two different GUIDs.
+- The profile JSON for a given input document equals a golden file; every key in it is documented by iTerm2 or was confirmed by the operator from an exported profile.
+- The layout for a given input equals a golden file: groups in a stable order, a nested group placed as its own top-level group directly after its parent (D25), ungrouped sessions last.
+- Profile names follow the display-name setting (they show in the Profiles menu and the placeholder, not reliably in the tab title); tags carry the full group path for the Profiles menu; the badge shows group, host and local start time; a session with attached clients is marked (D24).
+- Each profile's command starts `tidepool attach` in placeholder mode with the host and workspace correctly quoted.
+- The profiles file is written atomically, with the temporary file outside the watched folder (iTerm2 stops processing changes when any file there is malformed); tests write only to a temporary directory.
+- The iTerm2 script is exercised against a fake `iterm2` module in tests (calls made, in order, for a given layout); the real run is a Mac check with the exact steps and the expected window.
+- Hosts that failed produce no profiles and do not remove the profiles of hosts that answered, unless the operator's answer to open question 3 says otherwise.
+
+## Step 07: Refresh key binding
+
+**Goal.** A key binding in iTerm2 regenerates the profiles (D21), and how to set it up is documented.
+
+**Research.** iTerm2's Python API registers functions (`@iterm2.RPC`) that a key bound to *Invoke Script Function* calls; the spike registers `tidepool_spike_regroup()` this way. Confirm from the documentation, and from the spike's step 9 if Dan has run it. Whether this can be installed by tidepool or must be configured by hand. Open question 3's answer on timers.
+
+**Acceptance.**
+- What tidepool ships for the binding (a script, a command, or settings) is tested to run `tidepool iterm` with the right arguments, against fakes.
+- A refresh while a previous refresh is still running does not corrupt the profiles file (a lock or equivalent, tested).
+- The setup steps are documented, and the Mac check for the binding (press the key, see a new session appear) is recorded for step 09.
+
+## Step 08: One-line installer
+
+**Goal.** `curl -fsSL <url> | bash` installs tidepool on a Mac (D17), in the manner of sandy's installer.
+
+**Research.** Read sandy's published installation instructions (its README) for the user-facing behaviour to match: where it installs, how it reports, how it updates. Do not copy sandy's code. Decide the hosted URL (a raw file in `rappdw/tidepool` on `main`) and confirm with the operator if it differs.
+
+**Acceptance.**
+- Run with `bash` against a local copy of the repository and a temporary `HOME`, the installer puts a working `tidepool` command in the documented location; `tidepool --version` runs afterwards.
+- Running it twice updates in place without error; it never writes outside the documented locations, and it does not create or overwrite `~/.sandy/tidepool.conf` unless asked.
+- With a `python3` older than 3.9 (faked) it stops with a clear message; it needs nothing that is not on a stock Mac.
+- The script is safe to pipe from `curl`: the whole body is read before anything runs (for example, wrapped in a function called on the last line).
+
+## Step 09: User docs and Mac check list
+
+**Goal.** A user can install and use tidepool from the README, and Dan has a list of the checks only his Mac can do.
+
+**Build.** `README.md` rewritten from "not built yet" to real usage (install, config, groups and display names, `list`, `iterm`, `attach`, the refresh binding, the "last attach wins" warning), and `docs/MAC-CHECKS.md` gathering every real-host item from the reports of steps 01–08, plus the file-windows test (D23).
+
+**Acceptance.**
+- Every command and option shown in the README exists, and its documented output matches the program's output on fixtures (a test runs the documented examples against fakes).
+- The README states that opening a session displaces any other attached client.
+- `docs/MAC-CHECKS.md` gives, for each check, the exact command to run on the Mac and what Dan should see, and covers at least: real `--print-state light` from each host kind compared against the fixtures, `tidepool list` against real hosts, a reconnect after a network drop, iTerm2 picking up and refreshing the profiles, the refresh key binding, the installer, and the file-windows test: in a session, print a path; Cmd-click it; it opens in VS Code via `code --remote ssh-remote+<host> <path>`, or record what happens instead.
