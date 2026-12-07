@@ -51,7 +51,7 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - **No real host, SSH, `tmux`, `docker`, `sandy` or iTerm2 is touched**, by tests or by agents. They are faked with fixtures and fake executables on a test-local `PATH`. What only a real host can show becomes an item in the step's report for Dan to check on his Mac, with the exact command and the expected output.
 - **No real names, hostnames, usernames, home paths, IPs or tokens** in any committed file, fixtures included.
 - **Only sandy's published contracts** (`docs/SANDY-CONTRACTS.md`) are used. A need they do not cover stops the step and goes to the operator as a proposed generic sandy feature (D2), not worked around.
-- **Configuration is `~/.sandy/tidepool.conf`, INI, read with `configparser`** (D20). Tests point tidepool at a config in a temporary directory, never the real one.
+- **Configuration is `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf`, INI, read with `configparser`** (D20). Tests point tidepool at a config in a temporary directory, never the real one.
 - **Timestamps are stored and emitted in UTC; renderers convert them for display only** (D15).
 
 ---
@@ -91,10 +91,10 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 
 **Build.** The config loader (D20), the SSH gather with a per-host timeout, error classification, and the `list` subcommand.
 
-**Research.** The rest of open question 2 in `docs/DESIGN.md` (whether the local Mac is a host, and whether `~/.sandy` is a safe home for the file) must be answered before this step is planned; if it is still open, the planner stops and asks. Check how to run a remote command over SSH so that a login shell's start-up output is avoided where possible, and how `~/.local/bin/sandy` is reached on Linux and macOS hosts, from `ssh(1)` documentation rather than memory.
+**Research.** The rest of open question 2 in `docs/DESIGN.md` (whether the local Mac is a host) must be answered before this step is planned; if it is still open, the planner stops and asks. Check how to run a remote command over SSH so that a login shell's start-up output is avoided where possible, and how `~/.local/bin/sandy` is reached on Linux and macOS hosts, from `ssh(1)` documentation rather than memory.
 
 **Acceptance.**
-- The config file's location defaults to `~/.sandy/tidepool.conf` and can be overridden (option or environment variable) so tests never read the real one; a missing or malformed file gives a clear message naming the file and the problem.
+- The config file's location defaults to `$SANDY_HOME/tidepool.conf`, or `~/.sandy/tidepool.conf` when `SANDY_HOME` is unset or empty, and can be overridden (option or environment variable) so tests never read the real one; a missing or malformed file gives a clear message naming the file and the problem.
 - The remote command calls sandy in a way that works when `~/.local/bin` is not on the non-interactive `PATH`; the exact argv sent to `ssh` is asserted.
 - With a fake `ssh` on `PATH`: a host whose sandy is missing is reported as "sandy not found"; a host whose sandy exits 1 with the bash-5 advice has that message surfaced; a host that sleeps past the timeout is reported as timed out while other hosts complete; SSH exit 255 is reported as unreachable.
 - A host printing noise before the JSON is reported with the first bytes (from step 01), not guessed at.
