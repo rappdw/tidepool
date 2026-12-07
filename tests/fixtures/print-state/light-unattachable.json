@@ -1,0 +1,207 @@
+{
+  "schema_version": 4,
+  "sandy_home": "/home/user/.sandy",
+  "host_id": null,
+  "host_id_source": null,
+  "installed_images": [],
+  "sandboxes": [
+    {
+      "name": "alpha-1111aaaa",
+      "path": "/home/user/.sandy/sandboxes/alpha-1111aaaa",
+      "workspace_path": "/home/user/dev/alpha",
+      "workspace_exists": true,
+      "created_version": "0.11.2",
+      "last_used_version": "0.11.4",
+      "created_at": "2026-04-15T10:00:00Z",
+      "last_used_at": "2026-11-30T09:00:00Z",
+      "size_bytes": null,
+      "feature_entries": {
+        "notify": {
+          "state": "started",
+          "restarts": 0,
+          "last_exit_code": null,
+          "last_restart_at": null,
+          "executable_present": true,
+          "path": "/opt/sandy/features/notify/relay",
+          "state_dir": "/home/user/.sandy/sandboxes/alpha-1111aaaa/feature-state/notify"
+        }
+      },
+      "agents": [
+        "claude"
+      ],
+      "image": {
+        "name": "sandy-claude-code",
+        "id": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "project_layer": false
+      },
+      "agent_args_files": {
+        "claude": false,
+        "gemini": false,
+        "codex": false,
+        "opencode": false,
+        "grok": false,
+        "mirror": false
+      },
+      "features": [
+        "notify"
+      ],
+      "feature_problems": [],
+      "agent_args": {},
+      "agent_args_composed": {},
+      "agent_wrappers": {},
+      "claude_sessions": {
+        "declared": [],
+        "status": null
+      },
+      "marker": {
+        "state": "present",
+        "sandy_version": "2.12.0",
+        "launched_at": "2026-11-30T08:00:00Z"
+      },
+      "cross_session_inbound": {
+        "pinned": {
+          "value": "accept",
+          "source": "feature:notify",
+          "status": "ok"
+        },
+        "user_settings": {
+          "value": null,
+          "status": "not_computed"
+        },
+        "workspace_settings": {
+          "value": null,
+          "status": "not_computed"
+        }
+      },
+      "lock_held": true,
+      "lock_holder_pid": "48211",
+      "lock_holder_alive": true
+    },
+    {
+      "name": "legacy-4444dddd",
+      "path": "/home/user/.sandy/sandboxes/legacy-4444dddd",
+      "workspace_path": null,
+      "workspace_exists": null,
+      "created_version": "0.11.2",
+      "last_used_version": "0.11.4",
+      "created_at": "2026-04-15T10:00:00Z",
+      "last_used_at": "2026-09-01T12:00:00Z",
+      "size_bytes": null,
+      "feature_entries": {
+        "notify": {
+          "state": "started",
+          "restarts": 0,
+          "last_exit_code": null,
+          "last_restart_at": null,
+          "executable_present": true,
+          "path": "/opt/sandy/features/notify/relay",
+          "state_dir": "/home/user/.sandy/sandboxes/legacy-4444dddd/feature-state/notify"
+        }
+      },
+      "agents": null,
+      "image": {
+        "name": "sandy-claude-code",
+        "id": "sha256:0000000000000000000000000000000000000000000000000000000000000002",
+        "project_layer": false
+      },
+      "agent_args_files": {
+        "claude": false,
+        "gemini": false,
+        "codex": false,
+        "opencode": false,
+        "grok": false,
+        "mirror": false
+      },
+      "features": [
+        "notify"
+      ],
+      "feature_problems": [],
+      "agent_args": {},
+      "agent_args_composed": {},
+      "agent_wrappers": {},
+      "claude_sessions": {
+        "declared": [],
+        "status": null
+      },
+      "marker": {
+        "state": "absent",
+        "sandy_version": null,
+        "launched_at": null
+      },
+      "cross_session_inbound": {
+        "pinned": {
+          "value": "accept",
+          "source": "feature:notify",
+          "status": "ok"
+        },
+        "user_settings": {
+          "value": null,
+          "status": "not_computed"
+        },
+        "workspace_settings": {
+          "value": null,
+          "status": "not_computed"
+        }
+      },
+      "lock_held": true,
+      "lock_holder_pid": "48211",
+      "lock_holder_alive": true
+    }
+  ],
+  "approvals": [
+    {
+      "workspace_hash": "0123456789abcdef",
+      "workspace_path_hint": "/home/user/dev/alpha",
+      "approved_keys_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "approved_at": "2026-04-15T10:00:00Z"
+    }
+  ],
+  "dockerfile_approvals": [
+    {
+      "workspace_hash": "0123456789abcdef",
+      "workspace_path_hint": "/home/user/dev/alpha",
+      "context_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "approved_at": "2026-04-16T09:30:00Z"
+    }
+  ],
+  "docker_reachable": true,
+  "running_containers": [
+    {
+      "id": "a1",
+      "name": "sandy-alpha-1111aaaa",
+      "image": "sandy-full",
+      "started_at": "2026-12-01T08:00:00Z",
+      "sandbox": "alpha-1111aaaa",
+      "daemon": true,
+      "attached_clients": 1,
+      "updated_at": null
+    },
+    {
+      "id": "o1",
+      "name": "sandy-orphan-5555eeee",
+      "image": "sandy-full",
+      "started_at": "2026-12-01T09:00:00Z",
+      "sandbox": "orphan-5555eeee",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null
+    },
+    {
+      "id": "l1",
+      "name": "sandy-legacy-4444dddd",
+      "image": "sandy-full",
+      "started_at": "2026-12-01T10:00:00Z",
+      "sandbox": "legacy-4444dddd",
+      "daemon": true,
+      "attached_clients": null,
+      "updated_at": null
+    }
+  ],
+  "orphan_networks": 0,
+  "dangling_images": null,
+  "orphaned_containers": null,
+  "proxy_image_created": null,
+  "proxy_image_src": null,
+  "proxy_image_epoch": null,
+  "sizes_computed": false
+}
