@@ -1,0 +1,1 @@
+{"step": "01", "title": "Parse one host's print-state", "rounds": 1, "verdicts": ["PASS"], "stops": [], "human_items": 0, "started": "2026-12-07T15:32:29Z", "finished": "2026-12-07T15:40:53Z", "tokens": {"planner": 107602, "implementer": 66638, "verifier": 85620}}

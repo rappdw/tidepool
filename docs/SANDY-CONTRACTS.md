@@ -1,6 +1,6 @@
 # The sandy contracts tidepool uses
 
-Read from sandy's `SPEC_INTROSPECTION.md` and `SPECIFICATION.md` at sandy `2.12.1-dev` (introspection `schema_version` 4), on 2026-12-07. Sandy's spec is the authority: when in doubt, re-read it there (`https://github.com/rappdw/sandy`) rather than trusting this summary.
+Read from sandy's `SPEC_INTROSPECTION.md` and `SPECIFICATION.md` at sandy `2.12.1-dev` (introspection `schema_version` 4), on 2026-12-07; re-read at sandy `main` `e6564970`, 2026-12-07. Sandy's spec is the authority: when in doubt, re-read it there (`https://github.com/rappdw/sandy`) rather than trusting this summary.
 
 Nothing outside this file is stable. In particular, tidepool never reads `~/.sandy` directly.
 
@@ -22,11 +22,11 @@ Top level:
 |---|---|
 | `schema_version` | integer, 4 today |
 | `host_id`, `host_id_source` | Advisory host label: `SANDY_HOST_ID` from the environment, else `uname -n`, else `null`. Added for exactly this case, aggregating several hosts. **A label, not an identity**: hostnames are neither unique nor fixed. |
-| `docker_reachable` | `false` means the container list below is empty because Docker could not be asked, not because nothing is running. |
+| `docker_reachable` | `false` means Docker could not be asked, so `running_containers` is `null` (not `[]`), not that nothing is running. |
 | `sandboxes[]` | Every sandbox on the host, running or not. |
 | `running_containers[]` | Running sandy containers. |
 
-Per `sandboxes[]` entry: `name` (the slug, `<basename>-<8 hex>`, derived from the workspace path, **so the same path on two hosts gives the same name**), `workspace_path`, `workspace_exists`, `agents` (for example `["claude"]`; `null` means unknown, not "claude"), `last_used_at`.
+Per `sandboxes[]` entry: `name` (the slug, `<basename>-<8 hex>`, derived from the workspace path, **so the same path on two hosts gives the same name**), `workspace_path` (`null`, never `""`, for a legacy sandbox with no workspace marker; `workspace_exists` is then `null` too), `workspace_exists`, `agents` (for example `["claude"]`; `null` means unknown, not "claude"), `last_used_at`.
 
 Per `running_containers[]` entry:
 
@@ -40,7 +40,7 @@ Per `running_containers[]` entry:
 
 Throughout sandy's machine output, **`null` means unknown**, never "not applicable". Show it as unknown.
 
-Abridged example (full mode; light mode omits fields such as `image_stale` and `size_bytes`):
+Abridged example (full mode; light mode drops `image_stale` from container entries and reports `size_bytes` as `null`):
 
 ```json
 {
