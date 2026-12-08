@@ -9,9 +9,23 @@ from datetime import datetime, timezone
 from typing import Optional, Sequence
 
 from tidepool.attach import run_attach
+from tidepool.carry import carried_hosts, carry_forward
 from tidepool.config import ConfigError, config_path, load_config
 from tidepool.gather import gather
-from tidepool.listing import exit_status, render_list
+from tidepool.iterm import dumps_json, render_iterm
+from tidepool.iterm_files import (
+    DOCUMENT_FILE,
+    LAYOUT_FILE,
+    PROFILES_FILE,
+    default_profiles_dir,
+    default_state_dir,
+    default_tidepool_command,
+    parse_tidepool_command,
+    read_previous,
+    write_atomic,
+    write_profiles,
+)
+from tidepool.listing import exit_status, format_started, render_list
 from tidepool.listing import printable
 from tidepool.merge import build_document, dumps_document
 from tidepool.utctime import parse_utc
@@ -44,6 +58,32 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: the config's display_name, else workspace)",
     )
     add_config_option(p)
+    i = sub.add_parser(
+        "iterm", help="write or refresh the iTerm2 profiles and tab layout"
+    )
+    i.add_argument(
+        "--display-name",
+        choices=("workspace", "slug"),
+        default=None,
+        help="name sessions by workspace or by sandbox slug "
+        "(default: the config's display_name, else workspace)",
+    )
+    i.add_argument(
+        "--profiles-dir", metavar="DIR",
+        help="iTerm2 Dynamic Profiles folder (default: "
+        "$HOME/Library/Application Support/iTerm2/DynamicProfiles)",
+    )
+    i.add_argument(
+        "--state-dir", metavar="DIR",
+        help="folder for the tab layout and last document (default: "
+        "$HOME/Library/Application Support/tidepool)",
+    )
+    i.add_argument(
+        "--tidepool-command", metavar="CMD",
+        help="how a profile runs tidepool (default: the tidepool on PATH, else "
+        "this checkout run with the current Python)",
+    )
+    add_config_option(i)
     a = sub.add_parser(
         "attach", help="attach to a session, reattaching after network drops"
     )
@@ -53,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--placeholder",
         action="store_true",
         help="show the session's details and wait for Enter before connecting",
+    )
+    a.add_argument(
+        "--name", metavar="NAME",
+        help="session name to show (needs --placeholder)",
     )
     a.add_argument(
         "--started-at", type=_started_at, metavar="TIME",
@@ -87,9 +131,11 @@ def _clients_count(text: str) -> int:
 
 def _attach(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
     if not args.placeholder and (
-        args.started_at is not None or args.attached_clients is not None
+        args.name is not None
+        or args.started_at is not None
+        or args.attached_clients is not None
     ):
-        parser.error("--started-at and --attached-clients need --placeholder")
+        parser.error("--name, --started-at and --attached-clients need --placeholder")
     path = config_path(args.config, os.environ)
     try:
         config = load_config(path)
@@ -118,6 +164,7 @@ def _attach(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         placeholder=args.placeholder,
         started_at=args.started_at,
         attached_clients=args.attached_clients,
+        name=args.name,
     )
 
 
@@ -144,6 +191,74 @@ def _list(args: argparse.Namespace) -> int:
     return exit_status(doc)
 
 
+def _iterm(args: argparse.Namespace) -> int:
+    path = config_path(args.config, os.environ)
+    try:
+        config = load_config(path)
+    except ConfigError as e:
+        print(f"tidepool: {e}", file=sys.stderr)
+        return 2
+    profiles_dir = args.profiles_dir or default_profiles_dir(os.environ)
+    state_dir = args.state_dir or default_state_dir(os.environ)
+    if args.tidepool_command is not None:
+        try:
+            command = parse_tidepool_command(args.tidepool_command)
+        except ValueError as e:
+            print(f"tidepool: iterm: --tidepool-command: {e}", file=sys.stderr)
+            return 2
+    else:
+        command = default_tidepool_command()
+    explicit = args.config or os.environ.get("TIDEPOOL_CONFIG")
+    cmd_config = os.path.abspath(path) if explicit else None
+    mode = args.display_name or config.display_name
+    results = gather(config.hosts, config.timeout)
+    doc = build_document(
+        results,
+        datetime.now(timezone.utc),
+        groups=config.groups,
+        display_name=mode,
+    )
+    document_path = os.path.join(state_dir, DOCUMENT_FILE)
+    previous, warning = read_previous(document_path)
+    if warning:
+        print(f"tidepool: warning: {printable(warning)}", file=sys.stderr)
+    doc = carry_forward(doc, previous, groups=config.groups, display_name=mode)
+    rendered = render_iterm(doc, tidepool_command=command, config_path=cmd_config)
+    layout_path = os.path.join(state_dir, LAYOUT_FILE)
+    profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
+    target = profiles_path
+    try:
+        profiles_path = write_profiles(profiles_dir, dumps_json(rendered.profiles))
+        target = layout_path
+        write_atomic(layout_path, dumps_json(rendered.layout))
+        target = document_path
+        write_atomic(document_path, dumps_document(doc))
+    except OSError as e:
+        print(
+            f"tidepool: cannot write {printable(target)}: {e.strerror or e}",
+            file=sys.stderr,
+        )
+        return 2
+    n = len(rendered.profiles["Profiles"])
+    sys.stdout.write(
+        f"wrote {n} profile{'' if n == 1 else 's'} to {profiles_path}\n"
+        f"wrote the tab layout to {layout_path}\n"
+    )
+    sys.stderr.write(render_list(doc)[1])
+    for alias, count, at in carried_hosts(doc):
+        sys.stderr.write(
+            printable(
+                f"tidepool: {alias}: did not answer; kept {count} "
+                f"session{'' if count == 1 else 's'} last seen "
+                f"{format_started(at, None)}"
+            )
+            + "\n"
+        )
+    for message in rendered.skipped:
+        sys.stderr.write(f"tidepool: {message}\n")
+    return exit_status(doc)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -154,6 +269,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         if args.command == "attach":
             return _attach(args, args.attach_parser)
+        if args.command == "iterm":
+            return _iterm(args)
         return _list(args)
     except KeyboardInterrupt:
         print("tidepool: interrupted", file=sys.stderr)

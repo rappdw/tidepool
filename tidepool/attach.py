@@ -182,8 +182,10 @@ def render_placeholder(
     started_at: Optional[str],
     attached_clients: Optional[int],
     tz: Optional[tzinfo] = None,
+    name: Optional[str] = None,
 ) -> str:
-    rows = [
+    rows = [] if name is None else [("session", printable(name))]
+    rows += [
         ("host", printable(alias)),
         ("workspace", printable(workspace)),
         ("started", format_started(started_at, tz)),
@@ -233,6 +235,7 @@ def run_attach(
     placeholder: bool = False,
     started_at: Optional[str] = None,
     attached_clients: Optional[int] = None,
+    name: Optional[str] = None,
     env: Optional[Mapping[str, str]] = None,
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
@@ -249,7 +252,9 @@ def run_attach(
         return LAUNCH_FAILED
     if placeholder:
         out.write(
-            render_placeholder(host.alias, workspace, started_at, attached_clients)
+            render_placeholder(
+                host.alias, workspace, started_at, attached_clients, name=name
+            )
         )
         out.flush()
         if not wait_for_enter(stdin_fd):

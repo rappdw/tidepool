@@ -1,0 +1,68 @@
+{
+  "Profiles": [
+    {
+      "Name": "alpha @ host-c",
+      "Guid": "tidepool-44dac37e-c41b-5247-a3dd-4773bffa7772",
+      "Tags": [
+        "tidepool/work"
+      ],
+      "Badge Text": "work\nhost-c, started 2026-12-01 08:00",
+      "Custom Command": "Yes",
+      "Command": "/usr/local/bin/tidepool attach --placeholder '--name=alpha @ host-c' --started-at=2026-12-01T08:00:00Z --attached-clients=0 -- host-c /home/user/dev/alpha",
+      "Use Tab Color": true,
+      "Tab Color": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      }
+    },
+    {
+      "Name": "alpha @ host-d (attached)",
+      "Guid": "tidepool-52c3ba15-fbb7-5d34-835b-5f0a96c0bd9a",
+      "Tags": [
+        "tidepool/work"
+      ],
+      "Badge Text": "work\nhost-d, started 2026-12-01 08:00\n! 1 attached: opening displaces it",
+      "Custom Command": "Yes",
+      "Command": "/usr/local/bin/tidepool attach --placeholder '--name=alpha @ host-d' --started-at=2026-12-01T08:00:00Z --attached-clients=1 -- host-d /home/user/dev/alpha",
+      "Use Tab Color": true,
+      "Tab Color": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      }
+    },
+    {
+      "Name": "zork (attached)",
+      "Guid": "tidepool-c36e569c-0cc3-5e04-8274-7db59fb2c193",
+      "Tags": [
+        "tidepool/work/foo"
+      ],
+      "Badge Text": "work/foo\nhost-a, started 2026-04-20 14:00\n! 1 attached: opening displaces it",
+      "Custom Command": "Yes",
+      "Command": "/usr/local/bin/tidepool attach --placeholder --name=zork --started-at=2026-04-20T14:00:00Z --attached-clients=1 -- host-a /Users/user/dev/foo/zork",
+      "Use Tab Color": true,
+      "Tab Color": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      }
+    },
+    {
+      "Name": "beta (attached)",
+      "Guid": "tidepool-576546b3-e683-5dee-ac43-b319110896e9",
+      "Tags": [
+        "tidepool/no group"
+      ],
+      "Badge Text": "no group\nhost-c, started 2026-12-02 10:15\n! 2 attached: opening displaces it",
+      "Custom Command": "Yes",
+      "Command": "/usr/local/bin/tidepool attach --placeholder --name=beta --started-at=2026-12-02T10:15:00Z --attached-clients=2 -- host-c /home/user/dev/beta"
+    }
+  ]
+}
