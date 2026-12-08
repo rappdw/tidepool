@@ -1,0 +1,7 @@
+HOST    WORKSPACE       AGENTS   CLIENTS  STARTED
+host-c  ~/dev/alpha     claude   0        2026-12-01 03:00
+host-c  ~/dev/beta      unknown  2 !      2026-12-02 05:15
+host-a  ~/dev/foo/zork  claude   1 !      2026-04-20 09:00
+host-d  ~/dev/alpha     claude   1 !      2026-12-01 03:00
+
+! a client is attached: opening that session from tidepool will displace it (the last attach wins)

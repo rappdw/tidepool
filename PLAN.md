@@ -8,7 +8,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 |---|---|---|---|
 | 01 | Parse one host's print-state | — | done |
 | 02 | Merge hosts into the tidepool document | 01 | done |
-| 03 | Config, gather over SSH, and `tidepool list` | 02 | todo |
+| 03 | Config, gather over SSH, and `tidepool list` | 02 | done |
 | 04 | Attach wrapper with retry loop | 01 | todo |
 | 05 | Groups and display names | 03 | todo |
 | 06 | iTerm2 front end: profiles and tab groups | 04, 05 | todo |

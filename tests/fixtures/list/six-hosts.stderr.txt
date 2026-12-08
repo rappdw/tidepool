@@ -1,0 +1,5 @@
+tidepool: host-d: daemon session legacy-4444dddd is running but sandy does not know its workspace path
+tidepool: host-d: daemon session orphan-5555eeee is running but sandy lists no sandbox for it
+tidepool: host-e: not-json: output is not a single JSON document (Expecting value: line 1 column 1 (char 0)); received 41 bytes, starting: \x1b]0;user@host-e: ~\x07{"schema_version": 4}\n
+tidepool: host-f: Docker is not reachable on this host; its sessions are unknown
+tidepool: host-g: unsupported-schema: sandy --print-state reported schema_version 5; tidepool supports schema_version 4

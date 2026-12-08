@@ -42,6 +42,7 @@ The operator's decisions. No agent changes a row. A row marked `ASSUMED` was pro
 | D24 | **Warn when a session has `attached_clients` > 0**, since attaching from tidepool displaces that client. | The last attach wins (sandy's behaviour); the warning stops surprises. | CONFIRMED |
 | D25 | **Groups appear as iTerm2 tab groups in the left tab bar**, built through iTerm2's Python API. The API makes top-level groups only: a nested group (for example `sandy/ui`) comes out beside its parent, and nesting is left to the operator by hand. Profile tags with `/` also give the full hierarchy in the Profiles menu. | Spike, 2026-12-07, iTerm2 3.7.9: tab groups were "the directory I wanted"; the API created `ui` beside `sandy`, not inside it, and the documented API has no call that moves a group into another. | CONFIRMED |
 | D26 | **A session's tab opens to a placeholder and attaches only when the operator presses Enter.** The placeholder shows host, workspace, start time and attached clients (with the D24 warning). | Filling a window with every session must not attach to all of them at once: that would displace other clients on every session (D24) and open one SSH connection each. | CONFIRMED |
+| D27 | **The Mac tidepool runs on is a host without SSH**: a configured local host runs `sandy --print-state light` and `sandy --attach` on the Mac itself rather than through `ssh localhost`. | Faster, works offline, and needs no Remote Login or localhost key on the Mac. Decided 2026-12-07 (open question 2). | CONFIRMED |
 
 ## 3. Shape
 
@@ -58,7 +59,7 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
                                                                 └► ssh -t retry loop around sandy --attach
 ```
 
-- **gather**: runs one SSH command per host. A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
+- **gather**: runs one SSH command per host (for the local host, D27, sandy itself with no SSH). A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
 - **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format, versioned from day one, since later front ends will read it.
 - **renderers**: read only the merged document. iTerm2 is first; a tmux picker pane and a sandy-ui tree view are possible later.
 - **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2. It lives in tidepool, not in each profile, so the policy is in one place and testable.
@@ -92,7 +93,7 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 |---|---|---|
 | `alias` | string | The host as tidepool knows it: the SSH alias from the config. **The host's identity** (D10). Unique within `hosts`. |
 | `status` | `"ok"` or `"error"` | `"ok"`: sandy answered with a document tidepool understood. `"error"`: it did not; see `error`. |
-| `error` | object or `null` | `null` when `status` is `"ok"`. Otherwise `{"kind": string, "message": string}`. `message` is one human sentence (for unparseable output it includes the first bytes received, escaped). `kind` is a short machine label; the set is open and grows additively, and consumers treat a kind they do not know as a generic failure and show `message`. Kinds today: `not-json` (output was not exactly one JSON document), `unsupported-schema` (sandy's `schema_version` is not one tidepool reads), `bad-shape` (the document broke sandy's schema). Step 03 adds the kinds for SSH and sandy failures. |
+| `error` | object or `null` | `null` when `status` is `"ok"`. Otherwise `{"kind": string, "message": string}`. `message` is one human sentence (for unparseable output it includes the first bytes received, escaped). `kind` is a short machine label; the set is open and grows additively, and consumers treat a kind they do not know as a generic failure and show `message`. Kinds today: `not-json` (output was not exactly one JSON document), `unsupported-schema` (sandy's `schema_version` is not one tidepool reads), `bad-shape` (the document broke sandy's schema), and from gathering (step 03): `timeout` (no answer within the configured time), `unreachable` (ssh exited 255: it could not connect or authenticate), `sandy-not-found` (no sandy at the configured path), `sandy-failed` (sandy, or the remote command, exited non-zero; the message carries its error output, such as sandy's bash-5 advice), `killed` (ssh or sandy died on a signal tidepool did not send), `ssh-not-found` (no `ssh` on this machine's `PATH`), `launch-failed` (the command could not be started for another reason). |
 | `host_id` | string or `null` | sandy's advisory `host_id`: **a label only**, never a key. Two hosts may carry the same label. `null` when sandy gave none or `status` is `"error"`. |
 | `host_id_source` | string or `null` | sandy's `host_id_source`, carried as is. |
 | `docker_reachable` | boolean or `null` | sandy's `docker_reachable`. `false` means sandy could not ask Docker, so the host's sessions are unknown, which is not the same as "no sessions". `null` when `status` is `"error"`. |
@@ -114,6 +115,33 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 | `last_used_at` | time or `null` | sandy's `last_used_at` for the sandbox. |
 | `container` | string or `null` | sandy's container name, for diagnostics only; not a contract of sandy's and not a key. |
 
+### 3.2 The configuration file (`tidepool.conf`)
+
+Written with step 03, 2026-12-07. Location: `--config PATH` if given; else the environment variable `TIDEPOOL_CONFIG` if set and non-empty; else, per D20, `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (an empty `SANDY_HOME` counts as unset). INI, read with `configparser` (no interpolation; full-line comments start with `#` or `;`; no inline comments). Later steps add sections and keys additively (groups and display names, step 05).
+
+```ini
+[tidepool]
+# optional: seconds to wait for each host (default 10)
+timeout = 10
+
+# an SSH alias, as in ~/.ssh/config
+[host host-a]
+
+[host host-b]
+# optional: where sandy is on that host (default ~/.local/bin/sandy)
+sandy = /opt/sandy/bin/sandy
+
+# D27: this machine; sandy is run directly, no SSH
+[host mac]
+local = yes
+```
+
+- **Hosts** are the sections named `host ALIAS`, in file order, which is the order of `hosts` in the document (3.1). At least one is required. `ALIAS` matches `[A-Za-z0-9_][A-Za-z0-9_.@-]*` (at most 253 characters) and is unique; it is the host's identity (D10). For a remote host it is the destination given to `ssh`; for a local host it is only a name.
+- **`local`** (boolean, default `no`): `yes` makes this the machine tidepool runs on (D27). At most one host may be local.
+- **`sandy`** (default `~/.local/bin/sandy`): the full path of sandy on that host, absolute or starting `~/` (the home directory of the user on that host). Sandy's installer honours `INSTALL_DIR`, so a host may have it elsewhere.
+- **`[tidepool]`** holds settings for tidepool as a whole: `timeout` (seconds, a number greater than 0 and at most 300).
+- Any other section, any other key, a `[DEFAULT]` section with keys, or a value of the wrong form is an error naming the file and the problem; tidepool does not guess.
+
 ## 4. Known limits
 
 - **The build machine has no real hosts.** Development happens inside a sandy sandbox, where SSH to Dan's hosts, iTerm2, and running `tmux`, `docker` or `sandy --start|--stop|--attach` are unavailable or unsafe. Everything is tested against recorded `--print-state` fixtures and fake `ssh` executables. Anything needing a real host or iTerm2 is a check Dan runs on his Mac, with the exact command and the expected result.
@@ -124,7 +152,7 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 ## 5. Open questions
 
 1. ~~Language.~~ Settled as D12.
-2. **Hosts config.** Location settled as D20. Still open: does the local Mac count as a host, through `localhost` or by running sandy directly?
+2. ~~Hosts config.~~ Location settled as D20; the local Mac settled as D27 (sandy run directly, no SSH).
 3. **Refresh.** A key binding exists (D21). Still open: how the binding runs a command in iTerm2 (a key action, a Python API script, or a coprocess; to be researched against iTerm2's documentation), whether a launchd timer refreshes as well, and how profiles for sessions that have ended are removed or greyed out. iTerm2's documentation does not say what happens to an open tab when its dynamic profile disappears from the file.
 4. ~~Live status.~~ Settled as D22. Sandy tracks it as `rappdw/sandy#503` (accepted in principle, not yet scheduled; field names not final). Until it ships, show activity as unknown, and detect the field by its presence, not by sandy's version. Background: with `SANDY_CLAUDE_ACTIVITY=1` (the default), sandy records each Claude session's turn state (`working`, `waiting` on a permission prompt, `idle`, `ended`) in `~/.claude/activity/activity-latest.json` inside the sandbox, and `SANDY_CODEX_ACTIVITY` does the same for Codex. That file is not a published contract, so tidepool does not read it.
 5. ~~File windows.~~ Settled as D23: an operator test comes first. The path seen inside the container is the workspace path, because sandy mounts the workspace at the same path.

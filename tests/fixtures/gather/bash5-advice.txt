@@ -1,0 +1,5 @@
+[sandy] ERROR: sandy requires bash 5 or newer; this is bash 3.2.57 at /bin/bash.
+[sandy] No bash 5 or newer was found at /opt/homebrew/bin/bash, /usr/local/bin/bash or on PATH.
+[sandy]   Install one:  brew install bash
+[sandy]   Then put it first on PATH, in your shell's startup file:
+[sandy]     eval "$(/opt/homebrew/bin/brew shellenv)"   # Intel Macs: /usr/local/bin/brew
