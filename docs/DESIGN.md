@@ -256,7 +256,7 @@ The `tidepool` at the head of `Command` is `--tidepool-command CMD` (split with 
 
 `refresh_argv` (added with step 07; additive, so `layout_version` stays 1): a non-empty list of strings, the command the iTerm2 script runs to refresh (below). `tidepool iterm` writes it as the last key; it is absent from layouts written before step 07, and a consumer that meets such a layout treats the refresh command as unknown. It is the `tidepool` command the profiles use (`--tidepool-command`, else the default above), then `iterm`, then, in this order and only when they applied to the run that wrote it: `--config=PATH` (as for profiles: given by `--config` or `TIDEPOOL_CONFIG`, made absolute), `--display-name=MODE` (given on the command line), `--profiles-dir=DIR`, `--state-dir=DIR` (each given on the command line, made absolute) and `--tidepool-command=CMD` (given on the command line, as written). So a refresh repeats the run that wrote the layout. The script runs it without a shell.
 
-**The iTerm2 script** (`tidepool_tabs.py` in iTerm2's `Scripts/AutoLaunch` folder since step 07; see *Refresh* below). Applying the layout means: read `$HOME/Library/Application Support/tidepool/iterm-layout.json`, refuse a `layout_version` other than 1, and (operator, 2026-12-08):
+**The iTerm2 script** (`tidepool_tabs.py` in iTerm2's `Scripts/AutoLaunch` folder since step 07, copied there by the installer since step 08, 3.6; see *Refresh* below). Applying the layout means: read `$HOME/Library/Application Support/tidepool/iterm-layout.json`, refuse a `layout_version` other than 1, and (operator, 2026-12-08):
 
 1. Get the App object first (the spike found Window and Tab calls fail without it).
 2. A tab is tidepool's when one of its sessions' profile GUID (`original_guid`, else `guid`) starts with `guid_prefix`. The **tidepool window** is the window with the most such tabs (the first in iTerm2's order on a tie). If there is none, a new window is opened with the first tab's profile; if the layout has no tabs either, nothing is opened.
@@ -278,6 +278,51 @@ Tabs are created by profile GUID where the `iterm2` module and iTerm2 support it
 A failed refresh prints `tidepool: refresh failed: MESSAGE` to the console and shows an iTerm2 alert titled `tidepool refresh failed` with the message (for a non-zero exit, the status and the last 10 lines of its error output). Hosts that did not answer are not a failure and show no alert.
 
 **One refresh at a time.** `tidepool iterm`, however it is started, holds an exclusive lock (`fcntl.flock`) on the file `STATE.lock` beside the state folder (default `$HOME/Library/Application Support/tidepool.lock`: outside the state folder so a run that fails before writing leaves that folder untouched, and outside iTerm2's folders) from after its options and configuration are checked until it has written its files. A second run that finds the lock held prints `tidepool: iterm: another refresh is running; waiting for it to finish` on stderr once, waits, then does a full refresh of its own. The lock is released when the process ends, however it ends; the file is never removed. Ctrl-C while waiting exits 130.
+
+### 3.6 The installer (`install.sh`) and `tidepool --version`
+
+Written with step 08, 2026-12-08 (D17). `install.sh`, at the repository's root, installs tidepool for the user running it on the Mac tidepool runs on. Nothing is installed on the hosts.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh | bash
+```
+
+The URL serves `install.sh` from `main`, and the installer downloads `main` too, so the one-liner installs what the operator last promoted from `build` to `main`.
+
+**Settings** are environment variables only (the script takes no arguments, so `curl ... | VAR=value bash` works); each is optional:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TIDEPOOL_INSTALL_DIR` | `$HOME/.local/bin` | Folder for the `tidepool` command; an absolute path. |
+| `TIDEPOOL_PYTHON` | `python3` | The interpreter tidepool runs with: a command name (looked up on `PATH`) or a path. It must be Python 3.9 or later. |
+| `TIDEPOOL_REF` | `main` | The branch, tag or commit of `rappdw/tidepool` to download, from `https://github.com/rappdw/tidepool/archive/REF.tar.gz`. |
+| `TIDEPOOL_LOCAL_INSTALL` | unset | A folder holding a tidepool source tree (a clone); install from it and download nothing. Not allowed together with `TIDEPOOL_REF`. |
+
+The names are prefixed so a setting meant for sandy's installer (`INSTALL_DIR`, `LOCAL_INSTALL`) never redirects tidepool's.
+
+**What it writes**, and nothing else (apart from a temporary folder under `${TMPDIR:-/tmp}`, removed when it ends):
+
+| Path | What |
+|---|---|
+| `$TIDEPOOL_INSTALL_DIR/tidepool` | The command: a `/bin/sh` launcher whose second line marks it as tidepool's. It runs `PYTHON -I -c '...' LIB "$@"`, where `PYTHON` is the interpreter's absolute path as found at install time (not its resolved real path, so a Homebrew or Command Line Tools update does not break it) and `LIB` is the folder below. `-I` keeps `PYTHONPATH`, user site-packages and the current folder out, so a checkout in the current folder never shadows the installed copy. |
+| `$HOME/.local/share/tidepool/lib/tidepool/` | The `tidepool` package, copied from the source without `__pycache__`, replaced as a whole on every install (a file removed upstream disappears). |
+| `$HOME/Library/Application Support/iTerm2/Scripts/AutoLaunch/tidepool_tabs.py` | A byte-for-byte copy of `tidepool/iterm_tabs.py` (3.5), only when `$HOME/Library/Application Support/iTerm2` already exists. Otherwise it is skipped with a message: run the installer again after starting iTerm2 once. |
+
+It never creates, changes or removes `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (there is no option to ask it to): it says whether the file exists and, if not, that the hosts go there. It never edits shell start-up files: when `$TIDEPOOL_INSTALL_DIR` is not on `PATH` it prints the line to add. It never removes the step 06 copy of the script (`Scripts/tidepool_tabs.py`); it warns about it.
+
+**Order.** Every check comes before the first write: arguments, `HOME`, the settings, the interpreter (found, runs, reports 3.9 or later), the target `tidepool` (absent, or a launcher this installer wrote: anything else, a symbolic link included, is refused), then the source (downloaded with `curl -fsSL` and unpacked with `tar` into the temporary folder, or the local folder), which must hold `tidepool/cli.py`, `tidepool/__init__.py` and `tidepool/iterm_tabs.py`. The package is staged in the temporary folder and must answer `--version` under the chosen interpreter before anything installed is replaced; a failure leaves an earlier installation as it was. Then the package folder is swapped in, the launcher written (temporary file and rename), the iTerm2 script copied (the same way, only when it differs), and the installed command run once with `--version`.
+
+**Update.** Running the installer again replaces the package and the launcher in place and reports `updated` instead of `installed`; the iTerm2 script is reported as up to date, or as updated with a reminder to restart it (iTerm2 does not restart a running script).
+
+**Safe to pipe.** The script's top level holds only comments, function definitions and, as its last line, the call of its main function, so a download cut short runs nothing.
+
+**Needs** only what a stock Mac has: `/bin/bash` 3.2 (no bash 4 features), `curl`, `tar`, `gzip`, `mktemp`, `mkdir`, `cp`, `mv`, `rm`, `chmod`, `cmp`, `find`, `sed`, and `python3` 3.9 or later (the Command Line Tools' `/usr/bin/python3`, D12).
+
+**Exit status.** `0` installed or updated; `1` it stopped (the message says why); `2` it was given arguments.
+
+**`tidepool --version`** prints `tidepool VERSION` (VERSION is `tidepool.__version__`, `MAJOR.MINOR.PATCH`) on stdout and exits 0.
+
+**Removing tidepool** is deleting the three paths above (and, if wanted, the state folder and profiles file of 3.5).
 
 ## 4. Known limits
 

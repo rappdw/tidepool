@@ -9,6 +9,7 @@ import sys
 from datetime import datetime, timezone
 from typing import Optional, Sequence
 
+from tidepool import __version__
 from tidepool.attach import run_attach
 from tidepool.carry import carried_hosts, carry_forward
 from tidepool.config import ConfigError, config_path, load_config
@@ -47,6 +48,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tidepool",
         description="Show every running sandy session across hosts in one place.",
+    )
+    parser.add_argument(
+        "--version", action="version", version="tidepool " + __version__
     )
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
     p = sub.add_parser("list", help="list every running sandy session on every host")

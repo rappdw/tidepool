@@ -4,19 +4,38 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-> **Status:** `list`, `attach` and `iterm` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). `iterm` writes the iTerm2 profiles and a tab layout, and a script you install by hand opens the tabs and refreshes them from a key you bind. Still to come: an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
+> **Status:** `list`, `attach` and `iterm` work today, and an installer puts a `tidepool` command on your `PATH`: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). `iterm` writes the iTerm2 profiles and a tab layout, and a script (put in place by the installer) opens the tabs and refreshes them from a key you bind. See `docs/DESIGN.md`.
+
+## Install
+
+On the Mac you run tidepool on (it needs `curl`, `tar` and Python 3.9 or later, which a Mac has once the Command Line Tools are installed):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh | bash
+```
+
+It downloads tidepool, copies the package to `~/.local/share/tidepool/lib/`, writes the command `~/.local/bin/tidepool`, and, when iTerm2 has run on this Mac, copies the iTerm2 script to `~/Library/Application Support/iTerm2/Scripts/AutoLaunch/tidepool_tabs.py`. It writes nothing else: it never creates or changes your `tidepool.conf` (it tells you where to put your hosts), and never edits shell start-up files (if `~/.local/bin` is not on your `PATH` it prints the line to add). Nothing is installed on your hosts.
+
+Settings are environment variables, set on the `bash` side of the pipe, for example `curl ... | TIDEPOOL_REF=build bash`:
+
+- `TIDEPOOL_INSTALL_DIR`: where the command goes (default `~/.local/bin`; an absolute path).
+- `TIDEPOOL_PYTHON`: the Python to run with (default `python3` on `PATH`; it must be 3.9 or later).
+- `TIDEPOOL_REF`: the branch, tag or commit to download (default `main`).
+- `TIDEPOOL_LOCAL_INSTALL`: install from a clone instead of downloading: `TIDEPOOL_LOCAL_INSTALL=. bash install.sh`. Not together with `TIDEPOOL_REF`.
+
+**Update** by running the same line again; it replaces the package and the command in place. If the iTerm2 script changed, restart it (or iTerm2). Run `tidepool --version` to see what is installed.
+
+**Remove** by deleting `~/.local/bin/tidepool` and `~/.local/share/tidepool/` (and the `AutoLaunch` script, and, if you want, the profiles and state folder written by `tidepool iterm`).
 
 ## Use
 
-No `tidepool` command is installed yet. Today, run it from a checkout of this repository (Python 3.9 or later, from the repository root):
-
 ```sh
-python3 -m tidepool list          # every sandy session on every configured host
-python3 -m tidepool list --json   # the same, as the merged JSON document
-python3 -m tidepool list --display-name slug   # name sessions by sandbox slug for this run
+tidepool list          # every sandy session on every configured host
+tidepool list --json   # the same, as the merged JSON document
+tidepool list --display-name slug   # name sessions by sandbox slug for this run
 ```
 
-Once an installer exists, the same commands will be written `tidepool list` and `tidepool list --json`; the rest of this README uses that short form. `tidepool iterm` is described below.
+From a checkout of this repository, without installing, `python3 -m tidepool list` does the same. `tidepool iterm` is described below.
 
 `tidepool list` asks every host in parallel (over `ssh`) and prints one row per session: name, host, workspace, agents, attached clients and start time in your local time. The NAME column is the workspace's name (the sandbox slug with `--display-name slug` or `display_name = slug`); where two sessions would share a name, ` @ host` is added. When any session is in a group (below), rows are listed in blocks headed `[group]`, `[group/sub]`, then `[no group]`. A value sandy did not report is shown as `unknown`. A `!` in the CLIENTS column means a client is attached to that session. **The last attach wins:** opening that session from tidepool will displace the client already attached, such as a terminal you have open.
 
@@ -57,14 +76,14 @@ Options: `--config PATH`, `--display-name {workspace,slug}`, `--profiles-dir DIR
 - *Names and groups* of kept sessions follow your current config.
 - A session whose workspace path has a control character or `$$` gets no profile; stderr says so.
 
-**Opening the tabs, and the refresh key.** Turn on Settings > General > Magic > Enable Python API in iTerm2. Run `python3 -m tidepool iterm` once in a terminal (it records how to repeat itself in the layout file), then install the script by hand in iTerm2's `AutoLaunch` folder, so it starts with iTerm2:
+**Opening the tabs, and the refresh key.** Turn on Settings > General > Magic > Enable Python API in iTerm2. Run `tidepool iterm` once in a terminal (it records how to repeat itself in the layout file). The installer put the script in iTerm2's `AutoLaunch` folder, so it starts with iTerm2. If iTerm2 had not run yet when you installed, start iTerm2 once and run the installer again, or copy it by hand:
 
 ```sh
 mkdir -p ~/Library/Application\ Support/iTerm2/Scripts/AutoLaunch
 cp tidepool/iterm_tabs.py ~/Library/Application\ Support/iTerm2/Scripts/AutoLaunch/tidepool_tabs.py
 ```
 
-Remove any earlier copy at `~/Library/Application Support/iTerm2/Scripts/tidepool_tabs.py` (two copies clash over the function name). Start the script once from Scripts > AutoLaunch > `tidepool_tabs.py`, or restart iTerm2. Scripts > Manage > Console then says `tidepool: ready; bind a key to the script function tidepool_refresh()`. Starting it opens nothing.
+Remove any earlier copy at `~/Library/Application Support/iTerm2/Scripts/tidepool_tabs.py` (two copies clash over the function name; the installer warns about one). Start the script once from Scripts > AutoLaunch > `tidepool_tabs.py`, or restart iTerm2. Scripts > Manage > Console then says `tidepool: ready; bind a key to the script function tidepool_refresh()`. Starting it opens nothing.
 
 Bind the key by hand (tidepool cannot write iTerm2's key bindings): Settings > Keys > Key Bindings > `+`, pick an unused shortcut, action *Invoke Script Function*, function call `tidepool_refresh()`.
 
