@@ -10,7 +10,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 02 | Merge hosts into the tidepool document | 01 | done |
 | 03 | Config, gather over SSH, and `tidepool list` | 02 | done |
 | 04 | Attach wrapper with retry loop | 01 | done |
-| 05 | Groups and display names | 03 | todo |
+| 05 | Groups and display names | 03 | done |
 | 06 | iTerm2 front end: profiles and tab groups | 04, 05 | todo |
 | 07 | Refresh key binding | 06 | todo |
 | 08 | One-line installer | 03, 04, 06 | todo |

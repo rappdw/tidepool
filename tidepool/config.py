@@ -9,12 +9,21 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Mapping, Optional, Tuple
 
+from tidepool.groups import (
+    DEFAULT_DISPLAY,
+    DISPLAY_MODES,
+    PROBLEM_CONTROL,
+    GroupRule,
+    parse_group_path,
+    pattern_problem,
+)
 from tidepool.hosts import DEFAULT_SANDY, Host
 
 DEFAULT_TIMEOUT = 10.0
 MAX_TIMEOUT = 300.0
 ALIAS_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
 _HOST_SECTION = re.compile(r"host[ \t]+(\S+)[ \t]*")
+_GROUP_SECTION = re.compile(r"group[ \t]+(\S+)[ \t]*")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -30,6 +39,8 @@ class Config:
     path: str
     hosts: Tuple[Host, ...]
     timeout: float
+    display_name: str = DEFAULT_DISPLAY
+    groups: Tuple[GroupRule, ...] = ()
 
     def host(self, alias: str) -> Optional[Host]:
         for h in self.hosts:
@@ -101,6 +112,41 @@ def _parse_ini(text: str, path: str) -> configparser.ConfigParser:
     return p
 
 
+def _parse_group(name, text, items, seen, path: str) -> GroupRule:
+    gpath = parse_group_path(text)
+    if gpath is None:
+        raise ConfigError(
+            path,
+            f"[{name}]: {text!r} is not a valid group name (parts separated by /, "
+            "each of letters, digits and _ . + -, not starting with . + or -, "
+            "at most 64 characters)",
+        )
+    if gpath in seen:
+        raise ConfigError(path, f"group {'/'.join(gpath)} is configured twice")
+    seen.add(gpath)
+    for key in items:
+        if key != "match":
+            raise ConfigError(path, f"[{name}]: unknown key {key}")
+    patterns: Tuple[str, ...] = ()
+    if "match" in items:
+        patterns = tuple(items["match"].split())
+        if not patterns:
+            raise ConfigError(path, f"[{name}]: match needs at least one pattern")
+    for pat in patterns:
+        problem = pattern_problem(pat)
+        if problem == PROBLEM_CONTROL:
+            raise ConfigError(
+                path, f"[{name}]: pattern {pat!r} contains a control character"
+            )
+        if problem is not None:
+            raise ConfigError(
+                path,
+                f"[{name}]: pattern {pat!r} contains / so it must start with / or * "
+                "(it is matched against the whole workspace path)",
+            )
+    return GroupRule(gpath, patterns)
+
+
 def parse_config(text: str, path: str) -> Config:
     p = _parse_ini(text, path)
     if p.defaults():
@@ -111,11 +157,14 @@ def parse_config(text: str, path: str) -> Config:
     hosts = []
     seen: Dict[str, str] = {}
     timeout = DEFAULT_TIMEOUT
+    display_name = DEFAULT_DISPLAY
+    groups = []
+    group_seen = set()
     for name in p.sections():
         items = p[name]
         if name == "tidepool":
             for key in items:
-                if key != "timeout":
+                if key not in ("timeout", "display_name"):
                     raise ConfigError(path, f"[tidepool]: unknown key {key}")
             if "timeout" in items:
                 raw = items["timeout"]
@@ -130,6 +179,22 @@ def parse_config(text: str, path: str) -> Config:
                         f"than 0 and at most 300, not {raw!r}",
                     )
                 timeout = t
+            if "display_name" in items:
+                display_name = items["display_name"]
+                if display_name not in DISPLAY_MODES:
+                    raise ConfigError(
+                        path,
+                        "[tidepool]: display_name must be workspace or slug, "
+                        f"not {display_name!r}",
+                    )
+            continue
+        gm = _GROUP_SECTION.fullmatch(name)
+        if gm is not None or (name.strip() == "group" and name.startswith("group")):
+            if gm is None:
+                raise ConfigError(
+                    path, f"section [{name}] needs a group name: [group NAME]"
+                )
+            groups.append(_parse_group(name, gm.group(1), items, group_seen, path))
             continue
         m = _HOST_SECTION.fullmatch(name)
         if m is None:
@@ -176,4 +241,10 @@ def parse_config(text: str, path: str) -> Config:
         )
     if not hosts:
         raise ConfigError(path, "no hosts configured; add a [host ALIAS] section")
-    return Config(path=path, hosts=tuple(hosts), timeout=timeout)
+    return Config(
+        path=path,
+        hosts=tuple(hosts),
+        timeout=timeout,
+        display_name=display_name,
+        groups=tuple(groups),
+    )

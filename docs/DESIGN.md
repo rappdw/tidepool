@@ -86,6 +86,7 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 | `generated_at` | time | When tidepool built the document. |
 | `hosts` | list of host entries | One per configured host, in the order tidepool was given them (the config file's order). Every configured host appears, whether it answered or not. |
 | `sessions` | list of session entries | Every attachable session on every host that answered. Ordered by the host's position in `hosts`, then by `sandbox` (code-point order). |
+| `groups` | list of group entries | Added with step 05. Every group the configuration names (3.2), plus every ancestor of one (`sandy` for `sandy/ui`, even if not configured itself), each once, in tree order (3.4): the order front ends show groups in. Each entry is `{"path": [string, ...]}`, the group's path as its parts (`["sandy", "ui"]`). Present whether or not any session is in the group. `[]` when no group is configured. |
 
 **Host entry.** Every key is always present.
 
@@ -114,10 +115,14 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 | `updated_at` | time or `null` | When `sandy --update-sessions` last restarted it; `null` if never or unknown. |
 | `last_used_at` | time or `null` | sandy's `last_used_at` for the sandbox. |
 | `container` | string or `null` | sandy's container name, for diagnostics only; not a contract of sandy's and not a key. |
+| `group` | list of strings | Added with step 05. The path of the group the session is in, as its parts (`["sandy", "ui"]`), chosen by the configuration's rules (3.4); `[]` when no rule matches (ungrouped). Never `null`. Every non-empty `group` is a `path` in the top-level `groups`. |
+| `display_name` | string | Added with step 05. The session's name for people, by the configured display-name setting (`workspace` or `slug`, 3.4), made unique within the document where needed by adding the host. A label only, never a key (D10): the key stays (`host`, `sandbox`). |
+
+**Documents without the step 05 fields.** They are additive, so a schema-1 document written before step 05 is still valid. A consumer that meets one treats a missing `groups` as `[]`, a missing `group` as `[]` and a missing `display_name` as the session's `sandbox`.
 
 ### 3.2 The configuration file (`tidepool.conf`)
 
-Written with step 03, 2026-12-07. Location: `--config PATH` if given; else the environment variable `TIDEPOOL_CONFIG` if set and non-empty; else, per D20, `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (an empty `SANDY_HOME` counts as unset). INI, read with `configparser` (no interpolation; full-line comments start with `#` or `;`; no inline comments). Later steps add sections and keys additively (groups and display names, step 05).
+Written with step 03, 2026-12-07. Location: `--config PATH` if given; else the environment variable `TIDEPOOL_CONFIG` if set and non-empty; else, per D20, `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (an empty `SANDY_HOME` counts as unset). INI, read with `configparser` (no interpolation; full-line comments start with `#` or `;`; no inline comments). Later steps add sections and keys additively; step 05 added `display_name` and the `[group PATH]` sections (second example below, rules in 3.4).
 
 ```ini
 [tidepool]
@@ -139,7 +144,30 @@ local = yes
 - **Hosts** are the sections named `host ALIAS`, in file order, which is the order of `hosts` in the document (3.1). At least one is required. `ALIAS` matches `[A-Za-z0-9_][A-Za-z0-9_.@-]*` (at most 253 characters) and is unique; it is the host's identity (D10). For a remote host it is the destination given to `ssh`; for a local host it is only a name.
 - **`local`** (boolean, default `no`): `yes` makes this the machine tidepool runs on (D27). At most one host may be local.
 - **`sandy`** (default `~/.local/bin/sandy`): the full path of sandy on that host, absolute or starting `~/` (the home directory of the user on that host). Sandy's installer honours `INSTALL_DIR`, so a host may have it elsewhere.
-- **`[tidepool]`** holds settings for tidepool as a whole: `timeout` (seconds, a number greater than 0 and at most 300).
+- **`[tidepool]`** holds settings for tidepool as a whole: `timeout` (seconds, a number greater than 0 and at most 300) and `display_name` (`workspace`, the default, or `slug`, exactly as written: 3.4).
+
+Groups and display names (step 05):
+
+```ini
+[tidepool]
+# optional: name sessions by workspace (default) or by sandbox slug
+display_name = workspace
+
+# the first group whose patterns match a session's workspace wins,
+# so put specific groups before general ones
+[group sandy/ui]
+match = sandy-ui
+
+[group sandy]
+match = sandy tidepool
+        /home/*/dev/sandy-*
+
+# a group with no match key holds no session itself (a parent, or a placeholder)
+[group research]
+```
+
+- **Groups** are the sections named `group PATH`, in file order, which is also the order in which their rules are tried. `PATH` is one or more parts separated by `/` (`sandy`, `sandy/ui`); each part matches `[A-Za-z0-9_][A-Za-z0-9_.+-]*` and is at most 64 characters. A path is configured at most once. A parent need not have its own section.
+- **`match`** (optional): one or more patterns separated by white space (spaces or continuation lines, which configparser joins). A pattern without `/` is matched against the workspace's last part (its basename); a pattern with `/` must start with `/` or `*` and is matched against the whole workspace path. Matching is shell-style (`*`, `?`, `[...]`) with Python's `fnmatch.fnmatchcase`: case-sensitive, and `*` also matches `/`. A space inside a pattern is written `?` or `[ ]`. `match =` with no pattern is an error; leave the key out instead.
 - Any other section, any other key, a `[DEFAULT]` section with keys, or a value of the wrong form is an error naming the file and the problem; tidepool does not guess.
 
 ### 3.3 `tidepool attach`
@@ -156,6 +184,21 @@ tidepool attach [--config PATH] [--placeholder [--started-at TIME] [--attached-c
 - **`--placeholder`** (D26): before connecting, print the host, workspace, start time (`--started-at`, an ISO-8601 time, shown in local time) and attached clients (`--attached-clients`, an integer of at least 0), each `unknown` when its option is absent, with the D24 warning when the count is greater than 0. These come only from the command line; nothing is queried. Then wait: Enter connects; end of input (Ctrl-D) leaves without connecting; closing the tab ends tidepool (SIGHUP) without connecting. `--started-at` and `--attached-clients` are only accepted with `--placeholder`.
 - **Exit status.** `0`, `3` or `4` as sandy's attach returned them (so `0` also after leaving the placeholder without connecting); `2` for a usage or configuration error or an unknown host; `127` when ssh (remote host) or sandy (local host) cannot be started; `130` after Ctrl-C while waiting or at the placeholder.
 - **Not done (open question 6):** `attach` does not query `--print-state` before connecting, so outside placeholder mode it gives no D24 warning of its own.
+
+### 3.4 Groups and display names
+
+Written with step 05, 2026-12-08 (D18, D19). `tidepool/groups.py` holds the rules; `tidepool/merge.py` applies them when it builds the document (3.1), so every front end gets the same groups and names.
+
+**Which group a session is in.** Take the session's `workspace_path` and normalise it: split on `/`, drop empty parts, join again with a leading `/` (so `/home/user/dev/x/` is `/home/user/dev/x`, and `/` stays `/`). Its basename is the last part (`/` for the root). Try the `[group PATH]` sections in file order and, within one, its patterns in any order (they are alternatives): a pattern without `/` is tried against the basename, a pattern with `/` against the normalised path, both with `fnmatch.fnmatchcase`. The **first section** with a matching pattern gives the session's `group`. No match: `group` is `[]` (ungrouped). The host plays no part, so sessions on different hosts land in the same group. Precedence is file order only: a nested group does not outrank its parent by being nested, so a specific group goes before a general one in the file.
+
+**Tree order** (the top-level `groups` list). Walk the sections in file order; for each `PATH`, add each of its prefixes (`a`, then `a/b`, then `a/b/c`) to a tree if not already there, a new child going after its existing siblings. Then list the tree depth-first, each group before its children: `[group b/x]`, `[group a]`, `[group b]` gives `b`, `b/x`, `a`.
+
+**Display names.** `display_name = workspace` (the default) or `slug`, from `[tidepool]` or `tidepool list --display-name`.
+
+1. *Base name.* `slug`: the `sandbox`. `workspace`: the shortest tail of the normalised path that tells it apart from the other workspaces **on the same host**: the last 1 part, else the last 2 joined by `/`, and so on, where a tail that would take every part is the whole normalised path with its leading `/`. A session's tail of length k is distinct when no other session on that host with a *different* normalised path has the same tail of length k. (`/home/user/a/proj` and `/home/user/b/proj` on one host give `a/proj` and `b/proj`; `/a/proj` beside `/x/a/proj` gives `/a/proj` and `a/proj`.)
+2. *Unique across hosts.* Each session's name starts at level 0, the base name. Level 1 is `BASE @ HOST`; level 2 is `BASE @ HOST [SANDBOX]`. Repeat: find every name shared by two or more sessions in the document, and raise each of those sessions below level 2 by one level; stop when no name is shared or no session was raised. The same project on two hosts gives `sandy @ host-a` and `sandy @ host-b`; a name no other session has stays bare. Level 2 is reached only when one host has two sandboxes for the same workspace, or a workspace's own name looks like a raised one.
+
+Names may contain any character a workspace path can; renderers make them printable. A display name is never a key.
 
 ## 4. Known limits
 

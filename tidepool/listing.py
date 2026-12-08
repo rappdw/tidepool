@@ -19,7 +19,7 @@ LEGEND = (
 
 _HOME = re.compile(r"/(?:Users|home)/[^/]+(/.*)?")
 _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_HEADER = ("HOST", "WORKSPACE", "AGENTS", "CLIENTS", "STARTED")
+_HEADER = ("NAME", "HOST", "WORKSPACE", "AGENTS", "CLIENTS", "STARTED")
 
 
 def printable(text: str) -> str:
@@ -56,6 +56,47 @@ def format_started(v: Any, tz: Optional[tzinfo]) -> str:
     return moment.astimezone(tz).strftime("%Y-%m-%d %H:%M")
 
 
+def _group(s: Mapping[str, Any]) -> Tuple[str, ...]:
+    g = s.get("group")
+    if not isinstance(g, list):
+        return ()
+    return tuple(str(x) for x in g)
+
+
+def _row(s: Mapping[str, Any], tz: Optional[tzinfo]) -> Tuple[str, ...]:
+    name = s.get("display_name")
+    if not isinstance(name, str):
+        name = s["sandbox"]
+    return (
+        name,
+        s["host"],
+        short_workspace(s["workspace_path"]),
+        _agents(s["agents"]),
+        format_clients(s["attached_clients"]),
+        format_started(s["started_at"], tz),
+    )
+
+
+def _block_order(
+    document: Mapping[str, Any], groups: List[Tuple[str, ...]]
+) -> List[Tuple[str, ...]]:
+    present = set(groups)
+    order: List[Tuple[str, ...]] = []
+    for entry in document.get("groups") or []:
+        try:
+            path = tuple(str(x) for x in entry["path"])
+        except (KeyError, TypeError):
+            continue
+        if path and path in present and path not in order:
+            order.append(path)
+    extra = [g for g in present if g and g not in order]
+    extra.sort(key=lambda g: "/".join(g))
+    order.extend(extra)
+    if () in present:
+        order.append(())
+    return order
+
+
 def render_list(
     document: Mapping[str, Any], tz: Optional[tzinfo] = None
 ) -> Tuple[str, str]:
@@ -68,24 +109,25 @@ def render_list(
     if not sessions:
         out = "no running sessions\n"
     else:
-        rows: List[Tuple[str, ...]] = [_HEADER]
-        for s in sessions:
-            rows.append(
-                (
-                    s["host"],
-                    short_workspace(s["workspace_path"]),
-                    _agents(s["agents"]),
-                    format_clients(s["attached_clients"]),
-                    format_started(s["started_at"], tz),
-                )
-            )
+        rows = [_HEADER] + [_row(s, tz) for s in sessions]
         rows = [tuple(printable(c) for c in r) for r in rows]
         widths = [max(len(r[i]) for r in rows) for i in range(len(_HEADER))]
-        lines = [
-            "  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() + "\n"
-            for r in rows
-        ]
-        out = "".join(lines)
+
+        def line(r: Tuple[str, ...]) -> str:
+            return "  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() + "\n"
+
+        groups = [_group(s) for s in sessions]
+        if not any(groups):
+            out = "".join(line(r) for r in rows)
+        else:
+            out = line(rows[0])
+            for path in _block_order(document, groups):
+                out += printable(
+                    "[" + "/".join(path) + "]" if path else "[no group]"
+                ) + "\n"
+                for g, r in zip(groups, rows[1:]):
+                    if g == path:
+                        out += line(r)
         if any((s["attached_clients"] or 0) > 0 for s in sessions):
             out += "\n" + LEGEND + "\n"
     err: List[str] = []

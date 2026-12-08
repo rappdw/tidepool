@@ -10,6 +10,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from tidepool.groups import (
+    DEFAULT_DISPLAY,
+    DISPLAY_MODES,
+    GroupRule,
+    display_names,
+    group_order,
+    match_group,
+)
 from tidepool.printstate import HostState, PrintStateError, parse_print_state
 from tidepool.utctime import format_utc, normalize_utc
 
@@ -135,8 +143,16 @@ def _host_entry(result: HostResult, sessions: List[Dict[str, Any]]) -> Dict[str,
 
 
 def build_document(
-    results: Sequence[HostResult], generated_at: datetime
+    results: Sequence[HostResult],
+    generated_at: datetime,
+    *,
+    groups: Sequence[GroupRule] = (),
+    display_name: str = DEFAULT_DISPLAY,
 ) -> Dict[str, Any]:
+    if display_name not in DISPLAY_MODES:
+        raise ValueError(
+            f"display_name {display_name!r} is not one of {', '.join(DISPLAY_MODES)}"
+        )
     stamp = format_utc(generated_at)
     hosts: List[Dict[str, Any]] = []
     sessions: List[Dict[str, Any]] = []
@@ -148,11 +164,19 @@ def build_document(
             raise ValueError(f"duplicate host alias {r.alias}")
         aliases.add(r.alias)
         hosts.append(_host_entry(r, sessions))
+    names = display_names(
+        [(s["host"], s["sandbox"], s["workspace_path"]) for s in sessions],
+        display_name,
+    )
+    for s, n in zip(sessions, names):
+        s["group"] = list(match_group(groups, s["workspace_path"]))
+        s["display_name"] = n
     return {
         "schema_version": DOCUMENT_SCHEMA_VERSION,
         "generated_at": stamp,
         "hosts": hosts,
         "sessions": sessions,
+        "groups": [{"path": list(p)} for p in group_order(groups)],
     }
 
 

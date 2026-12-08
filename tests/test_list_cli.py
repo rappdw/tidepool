@@ -114,10 +114,10 @@ class ListCliTest(unittest.TestCase):
         r = run_tidepool(["list", "--config", cfg], self.fh.env(TZ="EST5"))
         self.assertEqual(r.returncode, 1)
         lines = r.stdout.splitlines()
-        self.assertEqual(lines[0].split(), ["HOST", "WORKSPACE", "AGENTS", "CLIENTS", "STARTED"])
-        self.assertTrue(any(l.startswith("host-c") and "2026-12-01 03:00" in l
+        self.assertEqual(lines[0].split(), ["NAME", "HOST", "WORKSPACE", "AGENTS", "CLIENTS", "STARTED"])
+        self.assertTrue(any(l.split()[1:2] == ["host-c"] and "2026-12-01 03:00" in l
                             for l in lines), r.stdout)
-        self.assertTrue(any(l.startswith("host-a") for l in lines))
+        self.assertTrue(any(l.split()[1:2] == ["host-a"] for l in lines))
         self.assertIn("the last attach wins", r.stdout)
         self.assertIn("tidepool: host-e: not-json:", r.stderr)
         self.assertIn("tidepool: host-f: Docker is not reachable on this host; "

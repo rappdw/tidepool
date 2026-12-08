@@ -101,7 +101,9 @@
       "started_at": "2026-12-01T08:00:00Z",
       "updated_at": null,
       "last_used_at": "2026-11-30T09:00:00Z",
-      "container": "sandy-alpha-1111aaaa"
+      "container": "sandy-alpha-1111aaaa",
+      "group": [],
+      "display_name": "alpha @ host-c"
     },
     {
       "host": "host-c",
@@ -113,7 +115,9 @@
       "started_at": "2026-12-02T10:15:00Z",
       "updated_at": "2026-12-03T04:00:00Z",
       "last_used_at": "2026-11-29T18:00:00Z",
-      "container": "sandy-beta-2222bbbb"
+      "container": "sandy-beta-2222bbbb",
+      "group": [],
+      "display_name": "beta"
     },
     {
       "host": "host-a",
@@ -127,7 +131,9 @@
       "started_at": "2026-04-20T14:00:00Z",
       "updated_at": "2026-04-20T13:30:00Z",
       "last_used_at": "2026-04-20T14:45:00Z",
-      "container": "sandy-zork-3dfda686"
+      "container": "sandy-zork-3dfda686",
+      "group": [],
+      "display_name": "zork"
     },
     {
       "host": "host-d",
@@ -141,7 +147,10 @@
       "started_at": "2026-12-01T08:00:00Z",
       "updated_at": null,
       "last_used_at": "2026-11-30T09:00:00Z",
-      "container": "sandy-alpha-1111aaaa"
+      "container": "sandy-alpha-1111aaaa",
+      "group": [],
+      "display_name": "alpha @ host-d"
     }
-  ]
+  ],
+  "groups": []
 }

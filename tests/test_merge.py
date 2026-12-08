@@ -198,7 +198,7 @@ class DocumentTest(unittest.TestCase):
     def test_no_hosts(self):
         self.assertEqual(build([]), {
             "schema_version": 1, "generated_at": "2026-12-07T12:00:00Z",
-            "hosts": [], "sessions": []})
+            "hosts": [], "sessions": [], "groups": []})
 
     def test_matches_golden_file(self):
         self.assertEqual(dumps_document(build(six())), GOLDEN.read_text(encoding="utf-8"))
@@ -239,13 +239,15 @@ class DocumentTest(unittest.TestCase):
 
     def test_every_entry_has_exactly_the_documented_keys(self):
         doc = build(six())
-        self.assertEqual(list(doc), ["schema_version", "generated_at", "hosts", "sessions"])
+        self.assertEqual(list(doc), ["schema_version", "generated_at", "hosts", "sessions",
+                                    "groups"])
         hk = ["alias", "status", "error", "host_id", "host_id_source",
               "docker_reachable", "unattachable", "warnings"]
         uk = ["sandbox", "container", "reason", "message", "attached_clients",
               "started_at", "updated_at"]
         sk = ["host", "sandbox", "workspace_path", "workspace_exists", "agents",
-              "attached_clients", "started_at", "updated_at", "last_used_at", "container"]
+              "attached_clients", "started_at", "updated_at", "last_used_at", "container",
+              "group", "display_name"]
         for h in doc["hosts"]:
             self.assertEqual(list(h), hk)
             if h["error"] is not None:
@@ -347,7 +349,7 @@ class SourceTest(unittest.TestCase):
     def test_merge_and_utctime_import_no_io(self):
         allowed = {
             "merge": {"__future__", "dataclasses", "datetime", "json", "typing",
-                      "tidepool.printstate", "tidepool.utctime"},
+                      "tidepool.groups", "tidepool.printstate", "tidepool.utctime"},
             "utctime": {"__future__", "datetime", "re", "typing"},
         }
         banned = {"now", "utcnow", "today", "time", "open", "print"}

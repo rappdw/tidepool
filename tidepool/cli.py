@@ -36,6 +36,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--json", action="store_true", help="print the merged JSON document instead"
     )
+    p.add_argument(
+        "--display-name",
+        choices=("workspace", "slug"),
+        default=None,
+        help="name sessions by workspace or by sandbox slug "
+        "(default: the config's display_name, else workspace)",
+    )
     add_config_option(p)
     a = sub.add_parser(
         "attach", help="attach to a session, reattaching after network drops"
@@ -122,7 +129,12 @@ def _list(args: argparse.Namespace) -> int:
         print(f"tidepool: {e}", file=sys.stderr)
         return 2
     results = gather(config.hosts, config.timeout)
-    doc = build_document(results, datetime.now(timezone.utc))
+    doc = build_document(
+        results,
+        datetime.now(timezone.utc),
+        groups=config.groups,
+        display_name=args.display_name or config.display_name,
+    )
     if args.json:
         sys.stdout.write(dumps_document(doc))
     else:

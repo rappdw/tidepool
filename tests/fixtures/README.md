@@ -31,6 +31,12 @@ Built from six inputs, in this order: `host-c` from `light-two-sessions.json`;
 `{"schema_version": 5}` (an `unsupported-schema` failure).
 
 Regenerate only when the document format changes on purpose, and review the diff.
+Regenerated in step 05: `group`, `display_name` on each session and a top-level `groups`
+were added (additive; no other line changed).
+
+| File | Content |
+|---|---|
+| `document-grouped.json` | Step 05 golden: `host-c` (`light-two-sessions.json`), `host-a` (`light-spec-example.json`), `host-d` (`light-unattachable.json`) with groups `work` (`alpha`) and `work/foo` (`/Users/*/dev/foo/*`), at `2026-12-07T12:00:00Z`. |
 
 ## gather/
 
@@ -42,4 +48,5 @@ Regenerate only when the document format changes on purpose, and review the diff
 
 | File | Content |
 |---|---|
-| `six-hosts.stdout.txt`, `six-hosts.stderr.txt` | Expected `tidepool list` output for `merge/document-six-hosts.json` at UTC-5. Written by hand from the step 03 plan, not generated; do not regenerate to make a test pass. |
+| `six-hosts.stdout.txt`, `six-hosts.stderr.txt` | Expected `tidepool list` output for `merge/document-six-hosts.json` at UTC-5. Written by hand from the step 03 plan, not generated; do not regenerate to make a test pass. Gained the NAME column in step 05 (rewritten by hand from that plan). |
+| `grouped.stdout.txt` | Expected `tidepool list` output for `merge/document-grouped.json` at UTC-5 (group blocks). Hand-written from the step 05 plan. |
