@@ -13,6 +13,16 @@ from typing import List, Mapping, Optional, Sequence
 DEFAULT_SANDY = "~/.local/bin/sandy"
 GATHER_SSH_OPTIONS = ("-n", "-T", "-o", "BatchMode=yes")
 PRINT_STATE_ARGS = ("--print-state", "light")
+ATTACH_SSH_OPTIONS = (
+    "-t",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=3",
+    "-o", "ConnectTimeout=15",
+)
+
+
+def attach_args(workspace: str) -> List[str]:
+    return ["--attach", "--workspace", workspace]
 
 
 @dataclass(frozen=True)

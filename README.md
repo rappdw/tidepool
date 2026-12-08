@@ -4,7 +4,7 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-> **Status:** `list` works today: it gathers every configured host over SSH and prints one table (or the merged JSON). Still to come: the iTerm2 profiles (`iterm`), attaching with automatic reconnect (`attach`), grouping and display names, and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
+> **Status:** `list` and `attach` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. Still to come: the iTerm2 profiles (`iterm`), grouping and display names, and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
 
 ## Use
 
@@ -20,6 +20,20 @@ Once an installer exists, the same commands will be written `tidepool list` and 
 `tidepool list` asks every host in parallel (over `ssh`) and prints one row per session: host, workspace, agents, attached clients and start time in your local time. A value sandy did not report is shown as `unknown`. A `!` in the CLIENTS column means a client is attached to that session. **The last attach wins:** opening that session from tidepool will displace the client already attached, such as a terminal you have open.
 
 A host that is down, slow, lacks sandy or prints noise is reported on stderr, one line each, and the other hosts are still listed. Exit status: 0 when every host answered, 1 when at least one did not, 2 when tidepool could not run (for example a bad config file), 130 after Ctrl-C.
+
+### Attach
+
+```sh
+python3 -m tidepool attach -- HOST WORKSPACE
+python3 -m tidepool attach --placeholder --started-at 2026-12-01T08:00:00Z --attached-clients 1 -- HOST WORKSPACE
+```
+
+`HOST` is an alias from your config file and `WORKSPACE` the absolute path shown by `tidepool list`. Run it in a terminal. It runs `ssh -t HOST sandy --attach --workspace WORKSPACE` (sandy by its full path, `~/.local/bin/sandy` unless the config says otherwise), or sandy directly for a `local = yes` host. **The last attach wins:** it displaces any client already attached to that session.
+
+- **Reconnecting.** If the connection drops, ssh ends (within about 45 seconds, thanks to keepalives) and tidepool says so on stderr and attaches again after 1, 2, 4, 8 and then 15 seconds between consecutive failures; a connection that held for a minute or more starts again at 1 second. There is no limit on attempts. Ctrl-C while it waits stops tidepool (exit 130). Ctrl-C while attached goes to the session.
+- **When it stops.** sandy's exit 0 (the session ended) and 3 (you detached; the session is still running) stop it, and 4 (no such session) stops it with a message that the session is gone. Anything else, including ssh's 255, retries. tidepool exits with sandy's status; 2 for a usage or configuration error, an unknown host or a relative workspace; 127 when ssh (or the local sandy) cannot be started.
+- **ssh options.** tidepool passes `ServerAliveInterval=15`, `ServerAliveCountMax=3` and `ConnectTimeout=15` on the command line, which take precedence over the same settings in `~/.ssh/config`.
+- **`--placeholder`** first shows the host, workspace, start time (your local time) and attached clients, taken only from `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting.
 
 ### Config file
 

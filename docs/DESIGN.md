@@ -62,7 +62,7 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
 - **gather**: runs one SSH command per host (for the local host, D27, sandy itself with no SSH). A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
 - **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format, versioned from day one, since later front ends will read it.
 - **renderers**: read only the merged document. iTerm2 is first; a tmux picker pane and a sandy-ui tree view are possible later.
-- **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2. It lives in tidepool, not in each profile, so the policy is in one place and testable.
+- **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2, over `ssh -t` for a remote host and with sandy run directly for the local host (D27). It lives in tidepool, not in each profile, so the policy is in one place and testable. Its command line is a contract with the renderers (3.3).
 
 **Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`. Tests live in `tests/`, fixtures in `tests/fixtures/`.
 
@@ -141,6 +141,21 @@ local = yes
 - **`sandy`** (default `~/.local/bin/sandy`): the full path of sandy on that host, absolute or starting `~/` (the home directory of the user on that host). Sandy's installer honours `INSTALL_DIR`, so a host may have it elsewhere.
 - **`[tidepool]`** holds settings for tidepool as a whole: `timeout` (seconds, a number greater than 0 and at most 300).
 - Any other section, any other key, a `[DEFAULT]` section with keys, or a value of the wrong form is an error naming the file and the problem; tidepool does not guess.
+
+### 3.3 `tidepool attach`
+
+Written with step 04, 2026-12-08. The command every front end runs to open a session; step 06's profiles generate it.
+
+```
+tidepool attach [--config PATH] [--placeholder [--started-at TIME] [--attached-clients N]] [--] HOST WORKSPACE
+```
+
+- **`HOST`** is a host alias from the configuration file (3.2), which says whether the host is local (D27) and where sandy is. An alias not in the file is an error (exit 2). **`WORKSPACE`** is a session's `workspace_path` (3.1) and must be absolute (start with `/`). Front ends should write `--` before `HOST` so neither argument can be read as an option.
+- **What runs.** Remote host: `ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 HOST 'SANDY --attach --workspace WORKSPACE'`, the remote command built as for gathering (sandy by full path, a leading `~/` left for the remote shell to expand, everything else quoted with `shlex.quote`). The keepalive options make a dropped network end ssh (exit 255) within about 45 seconds instead of hanging; on the command line they take precedence over `~/.ssh/config`. Local host: sandy's full path with `--attach --workspace WORKSPACE`, no shell. The child inherits tidepool's terminal.
+- **Retry loop** (`docs/SANDY-CONTRACTS.md` section 2). Exit `0`: the session ended; stop. `3`: detached, the session is still running; stop. `4`: no such session; stop and say it is gone. Any other status, including ssh's `255` and the shell's `127`, and death by any signal: say so on stderr with the delay, wait, attach again. Delays are 1, 2, 4, 8, then 15 seconds for every further consecutive failure; an attempt that lasted at least 60 seconds (it was attached) starts the count again at 1 second. There is no limit on the number of attempts. Ctrl-C during an attempt goes to the attached session (tidepool keeps waiting for the child); Ctrl-C while waiting to reconnect, or at the placeholder, stops tidepool.
+- **`--placeholder`** (D26): before connecting, print the host, workspace, start time (`--started-at`, an ISO-8601 time, shown in local time) and attached clients (`--attached-clients`, an integer of at least 0), each `unknown` when its option is absent, with the D24 warning when the count is greater than 0. These come only from the command line; nothing is queried. Then wait: Enter connects; end of input (Ctrl-D) leaves without connecting; closing the tab ends tidepool (SIGHUP) without connecting. `--started-at` and `--attached-clients` are only accepted with `--placeholder`.
+- **Exit status.** `0`, `3` or `4` as sandy's attach returned them (so `0` also after leaving the placeholder without connecting); `2` for a usage or configuration error or an unknown host; `127` when ssh (remote host) or sandy (local host) cannot be started; `130` after Ctrl-C while waiting or at the placeholder.
+- **Not done (open question 6):** `attach` does not query `--print-state` before connecting, so outside placeholder mode it gives no D24 warning of its own.
 
 ## 4. Known limits
 
