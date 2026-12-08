@@ -22,7 +22,7 @@ _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _HEADER = ("HOST", "WORKSPACE", "AGENTS", "CLIENTS", "STARTED")
 
 
-def _printable(text: str) -> str:
+def printable(text: str) -> str:
     return _CTRL.sub(lambda m: "\\x%02x" % ord(m.group(0)), text)
 
 
@@ -41,13 +41,13 @@ def _agents(v: Any) -> str:
     return ",".join(v)
 
 
-def _clients(v: Any) -> str:
+def format_clients(v: Any) -> str:
     if v is None:
         return "unknown"
     return f"{v} {ATTACHED_MARK}" if v > 0 else str(v)
 
 
-def _started(v: Any, tz: Optional[tzinfo]) -> str:
+def format_started(v: Any, tz: Optional[tzinfo]) -> str:
     if v is None:
         return "unknown"
     moment = parse_utc(v)
@@ -75,11 +75,11 @@ def render_list(
                     s["host"],
                     short_workspace(s["workspace_path"]),
                     _agents(s["agents"]),
-                    _clients(s["attached_clients"]),
-                    _started(s["started_at"], tz),
+                    format_clients(s["attached_clients"]),
+                    format_started(s["started_at"], tz),
                 )
             )
-        rows = [tuple(_printable(c) for c in r) for r in rows]
+        rows = [tuple(printable(c) for c in r) for r in rows]
         widths = [max(len(r[i]) for r in rows) for i in range(len(_HEADER))]
         lines = [
             "  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() + "\n"
@@ -104,7 +104,7 @@ def render_list(
             err.append(f"tidepool: {a}: {u['message']}")
         for w in h["warnings"]:
             err.append(f"tidepool: {a}: warning: {w}")
-    return out, "".join(_printable(line) + "\n" for line in err)
+    return out, "".join(printable(line) + "\n" for line in err)
 
 
 def exit_status(document: Mapping[str, Any]) -> int:

@@ -56,6 +56,31 @@ def scripted(scn):
     return int(scn.get("exit", 0))
 
 
+def pick(scn, role, alias, hosts):
+    """Entry for this invocation of a `sequence` scenario, and its index."""
+    seq = scn.get("sequence")
+    if seq is None:
+        return scn, None
+    count = os.path.join(hosts, "%s-%s.count" % (role, alias or "_local"))
+    n = 0
+    if os.path.exists(count):
+        with open(count) as f:
+            n = int(f.read().strip() or 0)
+    with open(count, "w") as f:
+        f.write(str(n + 1))
+    entry = seq[min(n, len(seq) - 1)]
+    if isinstance(entry, int):
+        entry = {"exit": entry}
+    return entry, n
+
+
+def run_scenario(scn, role):
+    if scn.get("log_stdin"):
+        data = sys.stdin.buffer.read().decode("utf-8", "replace")
+        log({"role": role, "stdin": data})
+    return scripted(scn)
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -66,15 +91,21 @@ def main(argv):
     hosts = os.environ.get("FAKE_HOSTS", "")
     if role == "ssh":
         alias, command = args[-2], args[-1]
-        log({"role": "ssh", "argv": args, "pid": os.getpid(), "alias": alias,
-             "cwd": os.getcwd()})
+        record = {"role": "ssh", "argv": args, "pid": os.getpid(), "alias": alias,
+                  "cwd": os.getcwd()}
         path = os.path.join(hosts, alias + ".json")
         if not os.path.exists(path):
+            log(record)
             sys.stderr.write(
                 "ssh: Could not resolve hostname %s: Name or service not known\n" % alias
             )
             return 255
         scn = load(path)
+        if scn.get("mode", "scripted") == "scripted":
+            scn, attempt = pick(scn, "ssh", alias, hosts)
+            if attempt is not None:
+                record["attempt"] = attempt
+        log(record)
         if scn.get("mode", "scripted") == "exec":
             home = scn["home"]
             env = {
@@ -86,13 +117,17 @@ def main(argv):
             }
             r = subprocess.run(["/bin/sh", "-c", command], cwd=home, env=env)
             return r.returncode
-        return scripted(scn)
+        return run_scenario(scn, "ssh")
     if role == "sandy":
         alias = os.environ.get("FAKE_ALIAS")
-        log({"role": "sandy", "argv": args, "pid": os.getpid(), "alias": alias,
-             "cwd": os.getcwd()})
         path = os.path.join(hosts, (alias or "_local") + ".sandy.json")
-        return scripted(load(path))
+        scn, attempt = pick(load(path), "sandy", alias, hosts)
+        record = {"role": "sandy", "argv": args, "pid": os.getpid(), "alias": alias,
+                  "cwd": os.getcwd()}
+        if attempt is not None:
+            record["attempt"] = attempt
+        log(record)
+        return run_scenario(scn, "sandy")
     sys.stderr.write("fake_host: unknown role %s\n" % role)
     return 99
 
