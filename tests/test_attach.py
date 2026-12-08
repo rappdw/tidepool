@@ -313,7 +313,14 @@ class TerminalTest(unittest.TestCase):
         self.assertNotEqual(termios.tcgetattr(slave), saved)
         termios.tcsetattr(slave, termios.TCSADRAIN, saved)
         self.assertEqual(run_attempt(argv, sys.executable, env, terminal_fd=slave), 0)
-        self.assertEqual(termios.tcgetattr(slave), saved)
+        # macOS/BSD sets PENDIN on tcsetattr (pending input to reprint); mask
+        # only that lflag bit, compare every other field and bit exactly.
+        pendin = getattr(termios, "PENDIN", 0)
+        got = termios.tcgetattr(slave)
+        got[3] &= ~pendin
+        want = list(saved)
+        want[3] &= ~pendin
+        self.assertEqual(got, want)
 
 
 if __name__ == "__main__":

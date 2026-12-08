@@ -501,6 +501,10 @@ connect on EOF (`test_eof_leaves`); skip the termios restore (`test_attributes_r
 - **`listing.py` private helpers become public** (renamed) for reuse; behaviour unchanged.
 - **`docs/DESIGN.md` edited by the planner** (not section 2): the §3 attach bullet and
   new §3.3.
+- **Orchestrator additions:** macOS CI fix: PENDIN masked in `test_attributes_restored`
+  (operator-approved). The kernel on macOS/BSD sets PENDIN (0x20000000) in lflag on
+  `tcsetattr`; the test masks only that bit via `getattr(termios, "PENDIN", 0)` and
+  compares every other field and lflag bit exactly. `tidepool/attach.py` is unchanged.
 
 ## 9. Out of scope
 
