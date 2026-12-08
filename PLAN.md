@@ -12,7 +12,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 04 | Attach wrapper with retry loop | 01 | done |
 | 05 | Groups and display names | 03 | done |
 | 06 | iTerm2 front end: profiles and tab groups | 04, 05 | done |
-| 07 | Refresh key binding | 06 | todo |
+| 07 | Refresh key binding | 06 | done |
 | 08 | One-line installer | 03, 04, 06 | todo |
 | 09 | User docs and Mac check list | 07, 08 | todo |
 

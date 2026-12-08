@@ -4,7 +4,7 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-> **Status:** `list`, `attach` and `iterm` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). `iterm` writes the iTerm2 profiles and a tab layout, and a script you install by hand opens the tabs. Still to come: a refresh key binding and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
+> **Status:** `list`, `attach` and `iterm` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). `iterm` writes the iTerm2 profiles and a tab layout, and a script you install by hand opens the tabs and refreshes them from a key you bind. Still to come: an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
 
 ## Use
 
@@ -57,16 +57,26 @@ Options: `--config PATH`, `--display-name {workspace,slug}`, `--profiles-dir DIR
 - *Names and groups* of kept sessions follow your current config.
 - A session whose workspace path has a control character or `$$` gets no profile; stderr says so.
 
-**Opening the tabs.** Turn on Settings > General > Magic > Enable Python API in iTerm2, then install the script by hand and run it from the Scripts menu:
+**Opening the tabs, and the refresh key.** Turn on Settings > General > Magic > Enable Python API in iTerm2. Run `python3 -m tidepool iterm` once in a terminal (it records how to repeat itself in the layout file), then install the script by hand in iTerm2's `AutoLaunch` folder, so it starts with iTerm2:
 
 ```sh
-mkdir -p ~/Library/Application\ Support/iTerm2/Scripts
-cp tidepool/iterm_tabs.py ~/Library/Application\ Support/iTerm2/Scripts/tidepool_tabs.py
+mkdir -p ~/Library/Application\ Support/iTerm2/Scripts/AutoLaunch
+cp tidepool/iterm_tabs.py ~/Library/Application\ Support/iTerm2/Scripts/AutoLaunch/tidepool_tabs.py
 ```
 
-Run `iterm` first, then the script (Scripts > `tidepool_tabs.py`). It finds the window tidepool opened (the one with the most tidepool tabs) or opens a new one if there is none, opens a tab for each session that has none, and puts tabs into tab groups named by the full group path (`sandy`, `sandy/ui`; nested groups sit beside their parent, since iTerm2's API cannot nest them). You can nest groups by hand and the script keeps that; a group you rename is treated as missing and recreated. Existing tabs are never reopened, closed or reconnected. The tab title is not controlled by tidepool: the group chip, badge and colour identify a session.
+Remove any earlier copy at `~/Library/Application Support/iTerm2/Scripts/tidepool_tabs.py` (two copies clash over the function name). Start the script once from Scripts > AutoLaunch > `tidepool_tabs.py`, or restart iTerm2. Scripts > Manage > Console then says `tidepool: ready; bind a key to the script function tidepool_refresh()`. Starting it opens nothing.
 
-The script opens tabs by profile GUID where your iTerm2 supports it, and by profile name otherwise, in which case a personal profile with the same name could be opened instead. Its one summary line (`opened N tab(s) (M by profile name) ...`) appears in Scripts > Manage > Console.
+Bind the key by hand (tidepool cannot write iTerm2's key bindings): Settings > Keys > Key Bindings > `+`, pick an unused shortcut, action *Invoke Script Function*, function call `tidepool_refresh()`.
+
+Each press runs the same `tidepool iterm` command as the last terminal run (its `--config`, `--display-name`, `--tidepool-command` and so on; run `iterm` in a terminal with new options once to change them), waits up to 10 seconds for iTerm2 to load the new profiles, then applies the layout: it finds the window tidepool opened (the one with the most tidepool tabs) or opens a new one if there is none, opens a tab for each session that has none, and puts tabs into tab groups named by the full group path (`sandy`, `sandy/ui`; nested groups sit beside their parent, since iTerm2's API cannot nest them). You can nest groups by hand and the script keeps that; a group you rename is treated as missing and recreated. Existing tabs are never reopened, closed or reconnected. New tabs show the placeholder; nothing attaches until you press Enter. The tab title is not controlled by tidepool: the group chip, badge and colour identify a session. The refresh output (`wrote N profiles ...`, `opened N tab(s) ...`) appears in the console.
+
+- A second press while a refresh is running is skipped (`a refresh is already running; this one is skipped`).
+- Only one `tidepool iterm` writes at a time, whether from the key, a terminal or both: the later one says `another refresh is running; waiting for it to finish`, then does its own full refresh. The lock is the file `tidepool.lock` beside the state folder; delete nothing, it is released when the run ends.
+- A failure (no layout yet, the command could not run, it exited with a status other than 0 or 1, or it took longer than 600 seconds) shows an iTerm2 alert `tidepool refresh failed` with the reason, and nothing is applied. A host that did not answer (exit 1) is not a failure: its sessions are kept.
+- The key works with the default state folder only; a run with `--state-dir` elsewhere writes a layout the script does not read.
+- Running the script from the Scripts menu does not apply the layout; it only registers the function.
+
+The script opens tabs by profile GUID where your iTerm2 supports it, and by profile name otherwise, in which case a personal profile with the same name could be opened instead. Its summary line (`opened N tab(s) (M by profile name) ...`) appears in Scripts > Manage > Console.
 
 ### Config file
 

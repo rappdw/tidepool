@@ -362,7 +362,7 @@ class StaticTest(unittest.TestCase):
 
     def test_script_imports(self):
         mods = set(self.imports(SCRIPT)) - {"__future__"}
-        self.assertEqual(mods, {"json", "os", "sys", "iterm2"})
+        self.assertEqual(mods, {"asyncio", "json", "os", "sys", "iterm2"})
 
     def test_default_layout_path_matches(self):
         mod = load_script(make_world())
