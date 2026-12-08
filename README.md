@@ -4,7 +4,7 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-> **Status:** `list` and `attach` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). Still to come: the iTerm2 profiles (`iterm`) and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
+> **Status:** `list`, `attach` and `iterm` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). `iterm` writes the iTerm2 profiles and a tab layout, and a script you install by hand opens the tabs. Still to come: a refresh key binding and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
 
 ## Use
 
@@ -16,7 +16,7 @@ python3 -m tidepool list --json   # the same, as the merged JSON document
 python3 -m tidepool list --display-name slug   # name sessions by sandbox slug for this run
 ```
 
-Once an installer exists, the same commands will be written `tidepool list` and `tidepool list --json`; the rest of this README uses that short form. `tidepool iterm` (write or refresh the iTerm2 profiles) is not built yet.
+Once an installer exists, the same commands will be written `tidepool list` and `tidepool list --json`; the rest of this README uses that short form. `tidepool iterm` is described below.
 
 `tidepool list` asks every host in parallel (over `ssh`) and prints one row per session: name, host, workspace, agents, attached clients and start time in your local time. The NAME column is the workspace's name (the sandbox slug with `--display-name slug` or `display_name = slug`); where two sessions would share a name, ` @ host` is added. When any session is in a group (below), rows are listed in blocks headed `[group]`, `[group/sub]`, then `[no group]`. A value sandy did not report is shown as `unknown`. A `!` in the CLIENTS column means a client is attached to that session. **The last attach wins:** opening that session from tidepool will displace the client already attached, such as a terminal you have open.
 
@@ -26,7 +26,7 @@ A host that is down, slow, lacks sandy or prints noise is reported on stderr, on
 
 ```sh
 python3 -m tidepool attach -- HOST WORKSPACE
-python3 -m tidepool attach --placeholder --started-at 2026-12-01T08:00:00Z --attached-clients 1 -- HOST WORKSPACE
+python3 -m tidepool attach --placeholder --name NAME --started-at 2026-12-01T08:00:00Z --attached-clients 1 -- HOST WORKSPACE
 ```
 
 `HOST` is an alias from your config file and `WORKSPACE` the absolute path shown by `tidepool list`. Run it in a terminal. It runs `ssh -t HOST sandy --attach --workspace WORKSPACE` (sandy by its full path, `~/.local/bin/sandy` unless the config says otherwise), or sandy directly for a `local = yes` host. **The last attach wins:** it displaces any client already attached to that session.
@@ -34,7 +34,39 @@ python3 -m tidepool attach --placeholder --started-at 2026-12-01T08:00:00Z --att
 - **Reconnecting.** If the connection drops, ssh ends (within about 45 seconds, thanks to keepalives) and tidepool says so on stderr and attaches again after 1, 2, 4, 8 and then 15 seconds between consecutive failures; a connection that held for a minute or more starts again at 1 second. There is no limit on attempts. Ctrl-C while it waits stops tidepool (exit 130). Ctrl-C while attached goes to the session.
 - **When it stops.** sandy's exit 0 (the session ended) and 3 (you detached; the session is still running) stop it, and 4 (no such session) stops it with a message that the session is gone. Anything else, including ssh's 255, retries. tidepool exits with sandy's status; 2 for a usage or configuration error, an unknown host or a relative workspace; 127 when ssh (or the local sandy) cannot be started.
 - **ssh options.** tidepool passes `ServerAliveInterval=15`, `ServerAliveCountMax=3` and `ConnectTimeout=15` on the command line, which take precedence over the same settings in `~/.ssh/config`.
-- **`--placeholder`** first shows the host, workspace, start time (your local time) and attached clients, taken only from `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting.
+- **`--placeholder`** first shows the session name, host, workspace, start time (your local time) and attached clients, taken only from `--name`, `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting.
+
+### iTerm2
+
+```sh
+python3 -m tidepool iterm
+```
+
+`iterm` asks every host (as `list` does) and writes three files, each atomically:
+
+- `~/Library/Application Support/iTerm2/DynamicProfiles/tidepool.json`: one iTerm2 profile per session. iTerm2 loads it by itself and lists the profiles under Profiles > `tidepool`, one submenu per group, `no group` for the rest. Each profile has a badge (group, host, start time in your local time), a tab colour per group, and runs `tidepool attach --placeholder`, so opening it shows the session's details and attaches only when you press Enter. A session with a client attached is named `... (attached)`. **The last attach wins:** opening it displaces that client.
+- `~/Library/Application Support/tidepool/iterm-layout.json`: the tabs and groups, in order, read by the script.
+- `~/Library/Application Support/tidepool/iterm-document.json`: the last result, read by the next `iterm` run.
+
+Options: `--config PATH`, `--display-name {workspace,slug}`, `--profiles-dir DIR`, `--state-dir DIR` (the defaults are the folders above) and `--tidepool-command CMD` (how a profile runs tidepool; default: the `tidepool` on `PATH`, else this checkout run with the current Python). Exit status is as for `list`: 0, or 1 when a host did not answer (the files are still written), 2 on a configuration or write error.
+
+**Refresh.** Run `iterm` again whenever you like.
+
+- *Ended sessions:* a session sandy no longer reports loses its profile. A tab that is already open is left alone; if it was attached, tidepool says the session is gone (exit 4) and you close the tab.
+- *A host that does not answer* (or whose Docker is not reachable) keeps its profiles from the last good refresh, and stderr says so (`kept N sessions last seen ...`). Only hosts that answered are updated. On a first run there is nothing to keep.
+- *Names and groups* of kept sessions follow your current config.
+- A session whose workspace path has a control character or `$$` gets no profile; stderr says so.
+
+**Opening the tabs.** Turn on Settings > General > Magic > Enable Python API in iTerm2, then install the script by hand and run it from the Scripts menu:
+
+```sh
+mkdir -p ~/Library/Application\ Support/iTerm2/Scripts
+cp tidepool/iterm_tabs.py ~/Library/Application\ Support/iTerm2/Scripts/tidepool_tabs.py
+```
+
+Run `iterm` first, then the script (Scripts > `tidepool_tabs.py`). It finds the window tidepool opened (the one with the most tidepool tabs) or opens a new one if there is none, opens a tab for each session that has none, and puts tabs into tab groups named by the full group path (`sandy`, `sandy/ui`; nested groups sit beside their parent, since iTerm2's API cannot nest them). You can nest groups by hand and the script keeps that; a group you rename is treated as missing and recreated. Existing tabs are never reopened, closed or reconnected. The tab title is not controlled by tidepool: the group chip, badge and colour identify a session.
+
+The script opens tabs by profile GUID where your iTerm2 supports it, and by profile name otherwise, in which case a personal profile with the same name could be opened instead. Its one summary line (`opened N tab(s) (M by profile name) ...`) appears in Scripts > Manage > Console.
 
 ### Config file
 

@@ -50,3 +50,9 @@ were added (additive; no other line changed).
 |---|---|
 | `six-hosts.stdout.txt`, `six-hosts.stderr.txt` | Expected `tidepool list` output for `merge/document-six-hosts.json` at UTC-5. Written by hand from the step 03 plan, not generated; do not regenerate to make a test pass. Gained the NAME column in step 05 (rewritten by hand from that plan). |
 | `grouped.stdout.txt` | Expected `tidepool list` output for `merge/document-grouped.json` at UTC-5 (group blocks). Hand-written from the step 05 plan. |
+
+## iterm/
+
+| File | Content |
+|---|---|
+| `profiles-grouped.json`, `layout-grouped.json` | Step 06 goldens: `tidepool.iterm.render_iterm` applied to `merge/document-grouped.json` with `tidepool_command=["/usr/local/bin/tidepool"]`, no `--config`, and UTC for the badge time, written with `dumps_json`. Generated once and reviewed by hand against `docs/DESIGN.md` 3.5 (groups `work` then `work/foo`, both `(0, 122, 255)`; `beta` last, no tab colour, tag `tidepool/no group`). Do not regenerate to make a test pass. |

@@ -85,10 +85,10 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 | `schema_version` | integer | `1`. |
 | `generated_at` | time | When tidepool built the document. |
 | `hosts` | list of host entries | One per configured host, in the order tidepool was given them (the config file's order). Every configured host appears, whether it answered or not. |
-| `sessions` | list of session entries | Every attachable session on every host that answered. Ordered by the host's position in `hosts`, then by `sandbox` (code-point order). |
+| `sessions` | list of session entries | Every attachable session on every host that answered. Ordered by the host's position in `hosts`, then by `sandbox` (code-point order). A document that carries sessions forward (`tidepool iterm`, 3.5) also holds the last known sessions of a host that did not answer; that host's entry then has `carried_at`. |
 | `groups` | list of group entries | Added with step 05. Every group the configuration names (3.2), plus every ancestor of one (`sandy` for `sandy/ui`, even if not configured itself), each once, in tree order (3.4): the order front ends show groups in. Each entry is `{"path": [string, ...]}`, the group's path as its parts (`["sandy", "ui"]`). Present whether or not any session is in the group. `[]` when no group is configured. |
 
-**Host entry.** Every key is always present.
+**Host entry.** Every key is always present, except `carried_at`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -100,6 +100,7 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 | `docker_reachable` | boolean or `null` | sandy's `docker_reachable`. `false` means sandy could not ask Docker, so the host's sessions are unknown, which is not the same as "no sessions". `null` when `status` is `"error"`. |
 | `unattachable` | list | Running daemon sessions on this host that cannot be attached, ordered by `sandbox` (entries for the same sandbox keep sandy's order). Each: `sandbox` (string), `container` (string or `null`), `reason` (`no-sandbox-entry`, `workspace-unknown` or `duplicate-session`; open set, as for error kinds), `message` (string), `attached_clients` (integer or `null`), `started_at` and `updated_at` (time or `null`). Empty when `status` is `"error"`. |
 | `warnings` | list of strings | Problems that did not stop the host, such as a time sandy reported in a form tidepool does not accept. Empty when there are none. |
+| `carried_at` | time | Added with step 06; **present only** in a document that carries sessions forward (3.5), on a host that did not answer (`status` `"error"`, or `docker_reachable` `false`) and whose sessions in `sessions` were carried from an earlier document. The time those sessions were last gathered. Absent everywhere else, including every document `tidepool list` prints. A consumer that meets it shows those sessions as last known, not current. |
 
 **Session entry.** Every key is always present. A session's key is the pair (`host`, `sandbox`) (D10); the pair is unique in `sessions`, and the same `sandbox` on two hosts is two sessions.
 
@@ -175,13 +176,13 @@ match = sandy tidepool
 Written with step 04, 2026-12-08. The command every front end runs to open a session; step 06's profiles generate it.
 
 ```
-tidepool attach [--config PATH] [--placeholder [--started-at TIME] [--attached-clients N]] [--] HOST WORKSPACE
+tidepool attach [--config PATH] [--placeholder [--name NAME] [--started-at TIME] [--attached-clients N]] [--] HOST WORKSPACE
 ```
 
 - **`HOST`** is a host alias from the configuration file (3.2), which says whether the host is local (D27) and where sandy is. An alias not in the file is an error (exit 2). **`WORKSPACE`** is a session's `workspace_path` (3.1) and must be absolute (start with `/`). Front ends should write `--` before `HOST` so neither argument can be read as an option.
 - **What runs.** Remote host: `ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 HOST 'SANDY --attach --workspace WORKSPACE'`, the remote command built as for gathering (sandy by full path, a leading `~/` left for the remote shell to expand, everything else quoted with `shlex.quote`). The keepalive options make a dropped network end ssh (exit 255) within about 45 seconds instead of hanging; on the command line they take precedence over `~/.ssh/config`. Local host: sandy's full path with `--attach --workspace WORKSPACE`, no shell. The child inherits tidepool's terminal.
 - **Retry loop** (`docs/SANDY-CONTRACTS.md` section 2). Exit `0`: the session ended; stop. `3`: detached, the session is still running; stop. `4`: no such session; stop and say it is gone. Any other status, including ssh's `255` and the shell's `127`, and death by any signal: say so on stderr with the delay, wait, attach again. Delays are 1, 2, 4, 8, then 15 seconds for every further consecutive failure; an attempt that lasted at least 60 seconds (it was attached) starts the count again at 1 second. There is no limit on the number of attempts. Ctrl-C during an attempt goes to the attached session (tidepool keeps waiting for the child); Ctrl-C while waiting to reconnect, or at the placeholder, stops tidepool.
-- **`--placeholder`** (D26): before connecting, print the host, workspace, start time (`--started-at`, an ISO-8601 time, shown in local time) and attached clients (`--attached-clients`, an integer of at least 0), each `unknown` when its option is absent, with the D24 warning when the count is greater than 0. These come only from the command line; nothing is queried. Then wait: Enter connects; end of input (Ctrl-D) leaves without connecting; closing the tab ends tidepool (SIGHUP) without connecting. `--started-at` and `--attached-clients` are only accepted with `--placeholder`.
+- **`--placeholder`** (D26): before connecting, print the session's name (`--name`, added with step 06; the line is left out when the option is absent), the host, workspace, start time (`--started-at`, an ISO-8601 time, shown in local time) and attached clients (`--attached-clients`, an integer of at least 0), each `unknown` when its option is absent, with the D24 warning when the count is greater than 0. These come only from the command line; nothing is queried. Then wait: Enter connects; end of input (Ctrl-D) leaves without connecting; closing the tab ends tidepool (SIGHUP) without connecting. `--name`, `--started-at` and `--attached-clients` are only accepted with `--placeholder`.
 - **Exit status.** `0`, `3` or `4` as sandy's attach returned them (so `0` also after leaving the placeholder without connecting); `2` for a usage or configuration error or an unknown host; `127` when ssh (remote host) or sandy (local host) cannot be started; `130` after Ctrl-C while waiting or at the placeholder.
 - **Not done (open question 6):** `attach` does not query `--print-state` before connecting, so outside placeholder mode it gives no D24 warning of its own.
 
@@ -200,6 +201,69 @@ Written with step 05, 2026-12-08 (D18, D19). `tidepool/groups.py` holds the rule
 
 Names may contain any character a workspace path can; renderers make them printable. A display name is never a key.
 
+### 3.5 The iTerm2 front end (`tidepool iterm`)
+
+Written with step 06, 2026-12-08 (D6, D11, D25, D26, and the operator's answers to open question 3). `tidepool/iterm.py` is the renderer (pure, plus atomic file writing); `tidepool/carry.py` carries a failed host's sessions forward; `tidepool/iterm_tabs.py` is the iTerm2 script, the only file that imports `iterm2` (D12).
+
+```
+tidepool iterm [--config PATH] [--display-name {workspace,slug}] [--profiles-dir DIR] [--state-dir DIR] [--tidepool-command CMD]
+```
+
+**What it does.** Gathers every host (as `list` does), builds the document (3.1), carries sessions forward for hosts that did not answer (below), then writes three files, each atomically:
+
+| File | Default | Read by |
+|---|---|---|
+| Dynamic Profiles file `tidepool.json` | `$HOME/Library/Application Support/iTerm2/DynamicProfiles/` (`--profiles-dir`) | iTerm2, which reloads it as soon as it changes |
+| Tab layout `iterm-layout.json` | `$HOME/Library/Application Support/tidepool/` (`--state-dir`) | the iTerm2 script |
+| Last rendered document `iterm-document.json` | the same state folder | the next `tidepool iterm`, to carry sessions forward |
+
+iTerm2 stops processing changes in its folder while any file there is malformed, so the profiles file's temporary copy is written in the folder's parent (the same file system) and renamed into place. Exit status: `0` when every host answered, `1` when at least one did not (the files are still written), `2` for a configuration error or a file that cannot be written, `130` after Ctrl-C.
+
+**Carrying forward** (operator, 2026-12-08). A host that did not answer (`status` `"error"`, or `docker_reachable` `false`, since then its sessions are unknown) keeps the sessions it had in the last rendered document, so its profiles stay. Only hosts that answered are updated. A host gone from the configuration is dropped. The carried sessions take the current configuration's groups and display names, and their host entry gets `carried_at` (3.1): the time they were last gathered, kept unchanged across further failed refreshes. A missing, unreadable or malformed state document is ignored with a warning (nothing is carried).
+
+**Profiles.** One per session, in layout order (below), with exactly these keys (key names from iTerm2's Dynamic Profiles documentation, its Profiles > General documentation and its source, `ITAddressBookMgr.h`; read 2026-12-08):
+
+| Key | Value |
+|---|---|
+| `Name` | The session's `display_name`, made printable, with ` (attached)` added when `attached_clients` > 0 (D24). |
+| `Guid` | `tidepool-` followed by the UUID-5 of `HOST + "\0" + SANDBOX` in tidepool's namespace `e5b72144-44c6-4314-9d14-97598ec97db8` (D10, D11). Stable across refreshes; the same sandbox on two hosts gives two GUIDs. The prefix lets the iTerm2 script recognise tidepool's sessions, including those whose profile has since been removed. |
+| `Tags` | `["tidepool/" + group path joined by "/"]`, or `["tidepool/no group"]` when ungrouped (a space cannot occur in a group part, so this cannot clash). The slash gives submenus in the Profiles menu. |
+| `Badge Text` | Lines: the group path (or `no group`); `HOST, started YYYY-MM-DD HH:MM` in the Mac's local time (`unknown` when not known; D15: absolute, not relative); and, when `attached_clients` > 0, `! N attached: opening displaces it` (D24). |
+| `Custom Command` | `"Yes"`. |
+| `Command` | `tidepool attach [--config=PATH] --placeholder --name=NAME [--started-at=TIME] [--attached-clients=N] -- HOST WORKSPACE` (3.3), each word quoted with `shlex.quote` and joined by spaces (the `=` forms keep a value that starts with `-` from being read as an option). `--config` is written when `tidepool iterm` was given `--config` or `TIDEPOOL_CONFIG` (as an absolute path), so the profile reads the same file. |
+| `Use Tab Color`, `Tab Color` | Only for a grouped session: `true`, and the colour of its top-level group (below) as `{"Red Component", "Green Component", "Blue Component"` (0 to 1, 4 decimals)`, "Alpha Component": 1, "Color Space": "sRGB"}`. |
+
+`Name`, `Badge Text` and `Command` are iTerm2 interpolated strings (iTerm2's Scripting Fundamentals, "Escaping"): every `\` in them is written `\\`, so `\(` can never start an expression. A session whose command would contain a control character or `$$` (iTerm2 prompts for `$$NAME$$` terms) gets no profile and no tab; `tidepool iterm` says so on stderr.
+
+The `tidepool` at the head of `Command` is `--tidepool-command CMD` (split with `shlex.split`) if given; else the `tidepool` found on `PATH`, by absolute path; else `/usr/bin/env PYTHONPATH=CHECKOUT PYTHON -m tidepool`, where `CHECKOUT` is the folder holding the running `tidepool` package and `PYTHON` the running interpreter (for running from a checkout before the installer exists).
+
+**Groups and colours.** The layout's groups are the document's `groups` in order (tree order, 3.4) that hold at least one session, then any other group path found on a session, sorted by its `/`-joined text. Each becomes one **top-level** tab group (D25: a nested group sits directly after its parent, beside it, not inside it), named by its full path (`sandy/ui`), so names are unique in a window. Ungrouped sessions come last, in no tab group. Within a group, sessions keep the document's order. Colours come from a fixed palette of eight, by the position of the group's top-level part among the top-level parts of the document's `groups` (cycling after eight); a nested group shares its parent's colour.
+
+**The layout file** (`layout_version` 1), the only input of the iTerm2 script:
+
+```json
+{
+  "layout_version": 1,
+  "generated_at": "2026-12-07T12:00:00Z",
+  "guid_prefix": "tidepool-",
+  "groups": [{"name": "work", "path": ["work"], "color": {"r": 0, "g": 122, "b": 255}}],
+  "tabs": [{"guid": "tidepool-...", "profile": "alpha @ host-c", "group": "work",
+            "host": "host-c", "sandbox": "alpha-1111aaaa"}]
+}
+```
+
+`tabs` is in layout order (the groups' order, then ungrouped); `group` is a group's `name` or `null`; `profile` is the profile's `Name` exactly as written.
+
+**The iTerm2 script** (`tidepool_tabs.py` in iTerm2's Scripts folder; run from the Scripts menu). It reads `$HOME/Library/Application Support/tidepool/iterm-layout.json`, refuses a `layout_version` other than 1, and applies it (operator, 2026-12-08):
+
+1. Get the App object first (the spike found Window and Tab calls fail without it).
+2. A tab is tidepool's when one of its sessions' profile GUID (`original_guid`, else `guid`) starts with `guid_prefix`. The **tidepool window** is the window with the most such tabs (the first in iTerm2's order on a tie). If there is none, a new window is opened with the first tab's profile; if the layout has no tabs either, nothing is opened.
+3. **New sessions** (a layout GUID with no tab in any window) get a tab in the tidepool window, in layout order. A session whose tab is in another window is not opened again.
+4. **Regroup** the tidepool window's tabs that are in the layout: for each layout group in order, its tabs join the window's tab group of that name, which is created (with the layout's colour) if the window has none. A tab whose layout group is `null` is taken out of any group. A group's colour and name are set only when the script creates it; the operator's changes to them, and groups nested by hand (D25), are left alone.
+5. **Existing tabs are not reopened, closed, reconnected or reordered** beyond what joining a group does. A tab whose session has ended, or whose profile was removed because its session ended, is left alone; if it is attached, `tidepool attach` reports the session gone (exit 4) and the operator closes it.
+
+Tabs are created by profile GUID where the `iterm2` module and iTerm2 support it, and by profile name otherwise; a name shared with another iTerm2 profile can then open the wrong profile. The tab title is not under tidepool's control (open question 9): the group chip, badge and tab colour identify a session.
+
 ## 4. Known limits
 
 - **The build machine has no real hosts.** Development happens inside a sandy sandbox, where SSH to Dan's hosts, iTerm2, and running `tmux`, `docker` or `sandy --start|--stop|--attach` are unavailable or unsafe. Everything is tested against recorded `--print-state` fixtures and fake `ssh` executables. Anything needing a real host or iTerm2 is a check Dan runs on his Mac, with the exact command and the expected result.
@@ -211,7 +275,12 @@ Names may contain any character a workspace path can; renderers make them printa
 
 1. ~~Language.~~ Settled as D12.
 2. ~~Hosts config.~~ Location settled as D20; the local Mac settled as D27 (sandy run directly, no SSH).
-3. **Refresh.** A key binding exists (D21). Still open: how the binding runs a command in iTerm2 (a key action, a Python API script, or a coprocess; to be researched against iTerm2's documentation), whether a launchd timer refreshes as well, and how profiles for sessions that have ended are removed or greyed out. iTerm2's documentation does not say what happens to an open tab when its dynamic profile disappears from the file.
+3. **Refresh.** A key binding exists (D21). **Settled by the operator on 2026-12-08** (step 06; behaviour in 3.5):
+   - *Ended sessions:* on refresh the profile is removed from the profiles file. An open tab is left alone; if it is attached, `tidepool attach` already reports "gone" (exit 4) when sandy says so, and the operator closes it. (iTerm2's documentation does not say what happens to an open tab whose dynamic profile disappears; the spike saw it stay open with its colour.)
+   - *Window:* refresh reuses the window tidepool opened: find it, add tabs for new sessions, regroup, and leave existing tabs and their connections untouched. A new window is opened only if none is found.
+   - *Failed hosts:* a host that fails during a refresh keeps its profiles from the last good refresh; only hosts that answered are updated.
+
+   Still open: how the binding runs a command in iTerm2 (step 07: a key bound to *Invoke Script Function* calling an `@iterm2.RPC` function is the lead), and whether a launchd timer refreshes as well.
 4. ~~Live status.~~ Settled as D22. Sandy tracks it as `rappdw/sandy#503` (accepted in principle, not yet scheduled; field names not final). Until it ships, show activity as unknown, and detect the field by its presence, not by sandy's version. Background: with `SANDY_CLAUDE_ACTIVITY=1` (the default), sandy records each Claude session's turn state (`working`, `waiting` on a permission prompt, `idle`, `ended`) in `~/.claude/activity/activity-latest.json` inside the sandbox, and `SANDY_CODEX_ACTIVITY` does the same for Codex. That file is not a published contract, so tidepool does not read it.
 5. ~~File windows.~~ Settled as D23: an operator test comes first. The path seen inside the container is the workspace path, because sandy mounts the workspace at the same path.
 6. ~~Displacing other clients.~~ Settled as D24. Still open: whether `attach` itself warns (it would need a `--print-state` call before attaching, and after a network drop the count may still include tidepool's own dead client), or only `list` and the profile names do.
