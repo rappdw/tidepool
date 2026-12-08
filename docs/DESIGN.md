@@ -254,7 +254,9 @@ The `tidepool` at the head of `Command` is `--tidepool-command CMD` (split with 
 
 `tabs` is in layout order (the groups' order, then ungrouped); `group` is a group's `name` or `null`; `profile` is the profile's `Name` exactly as written.
 
-**The iTerm2 script** (`tidepool_tabs.py` in iTerm2's Scripts folder; run from the Scripts menu). It reads `$HOME/Library/Application Support/tidepool/iterm-layout.json`, refuses a `layout_version` other than 1, and applies it (operator, 2026-12-08):
+`refresh_argv` (added with step 07; additive, so `layout_version` stays 1): a non-empty list of strings, the command the iTerm2 script runs to refresh (below). `tidepool iterm` writes it as the last key; it is absent from layouts written before step 07, and a consumer that meets such a layout treats the refresh command as unknown. It is the `tidepool` command the profiles use (`--tidepool-command`, else the default above), then `iterm`, then, in this order and only when they applied to the run that wrote it: `--config=PATH` (as for profiles: given by `--config` or `TIDEPOOL_CONFIG`, made absolute), `--display-name=MODE` (given on the command line), `--profiles-dir=DIR`, `--state-dir=DIR` (each given on the command line, made absolute) and `--tidepool-command=CMD` (given on the command line, as written). So a refresh repeats the run that wrote the layout. The script runs it without a shell.
+
+**The iTerm2 script** (`tidepool_tabs.py` in iTerm2's `Scripts/AutoLaunch` folder since step 07; see *Refresh* below). Applying the layout means: read `$HOME/Library/Application Support/tidepool/iterm-layout.json`, refuse a `layout_version` other than 1, and (operator, 2026-12-08):
 
 1. Get the App object first (the spike found Window and Tab calls fail without it).
 2. A tab is tidepool's when one of its sessions' profile GUID (`original_guid`, else `guid`) starts with `guid_prefix`. The **tidepool window** is the window with the most such tabs (the first in iTerm2's order on a tie). If there is none, a new window is opened with the first tab's profile; if the layout has no tabs either, nothing is opened.
@@ -263,6 +265,19 @@ The `tidepool` at the head of `Command` is `--tidepool-command CMD` (split with 
 5. **Existing tabs are not reopened, closed, reconnected or reordered** beyond what joining a group does. A tab whose session has ended, or whose profile was removed because its session ended, is left alone; if it is attached, `tidepool attach` reports the session gone (exit 4) and the operator closes it.
 
 Tabs are created by profile GUID where the `iterm2` module and iTerm2 support it, and by profile name otherwise; a name shared with another iTerm2 profile can then open the wrong profile. The tab title is not under tidepool's control (open question 9): the group chip, badge and tab colour identify a session.
+
+**Refresh** (step 07, D21). The script is a long-running iTerm2 script (`iterm2.run_forever`), started by iTerm2 from `Scripts/AutoLaunch` (or once from the Scripts menu). On start it only registers the script function `tidepool_refresh()` (`@iterm2.RPC`, no arguments) and prints `tidepool: ready; bind a key to the script function tidepool_refresh()`; it opens and changes nothing. The operator binds a key to it by hand: Settings > Keys > Key Bindings > `+`, action *Invoke Script Function*, function call `tidepool_refresh()` (iTerm2 stores key bindings in its own preferences, in a format it does not document, so tidepool does not write them). Each invocation:
+
+1. If a refresh started by this script is still running, prints `tidepool: a refresh is already running; this one is skipped` and does nothing else. Otherwise it starts the refresh in the background and returns at once (iTerm2 stops waiting for a script function after 5 seconds by default).
+2. Reads `refresh_argv` from the current layout. A missing or unreadable layout, or one without `refresh_argv`, fails the refresh: run `tidepool iterm` once in a terminal first.
+3. Runs `refresh_argv` with no shell, stdin from `/dev/null`, the working folder `$HOME`, and the script's environment less `PYTHONHOME` and `PYTHONPATH`; prints each line of its output to the script console. It is killed if it has not finished after 600 seconds, which fails the refresh.
+4. Exit `0` or `1` (`1`: some host did not answer; its profiles are kept, as above): goes on. Any other status, or a failure to start it, fails the refresh.
+5. Re-reads the layout, then waits up to 10 seconds, asking iTerm2 every quarter second (`PartialProfile.async_query`), until iTerm2 has loaded a profile for every layout tab; it goes on regardless when the time is up, saying how many are missing.
+6. Applies the layout (steps 1–5 above) and prints the same summary line as applying it once.
+
+A failed refresh prints `tidepool: refresh failed: MESSAGE` to the console and shows an iTerm2 alert titled `tidepool refresh failed` with the message (for a non-zero exit, the status and the last 10 lines of its error output). Hosts that did not answer are not a failure and show no alert.
+
+**One refresh at a time.** `tidepool iterm`, however it is started, holds an exclusive lock (`fcntl.flock`) on the file `STATE.lock` beside the state folder (default `$HOME/Library/Application Support/tidepool.lock`: outside the state folder so a run that fails before writing leaves that folder untouched, and outside iTerm2's folders) from after its options and configuration are checked until it has written its files. A second run that finds the lock held prints `tidepool: iterm: another refresh is running; waiting for it to finish` on stderr once, waits, then does a full refresh of its own. The lock is released when the process ends, however it ends; the file is never removed. Ctrl-C while waiting exits 130.
 
 ## 4. Known limits
 
@@ -280,7 +295,7 @@ Tabs are created by profile GUID where the `iterm2` module and iTerm2 support it
    - *Window:* refresh reuses the window tidepool opened: find it, add tabs for new sessions, regroup, and leave existing tabs and their connections untouched. A new window is opened only if none is found.
    - *Failed hosts:* a host that fails during a refresh keeps its profiles from the last good refresh; only hosts that answered are updated.
 
-   Still open: how the binding runs a command in iTerm2 (step 07: a key bound to *Invoke Script Function* calling an `@iterm2.RPC` function is the lead), and whether a launchd timer refreshes as well.
+   How the binding runs a refresh: settled with step 07 (2026-12-08): a key bound by hand to *Invoke Script Function* `tidepool_refresh()`, registered by the iTerm2 script running from `Scripts/AutoLaunch` (3.5, *Refresh*). No launchd timer (operator, 2026-12-08): the key covers D21; revisit only if the operator adds a step.
 4. ~~Live status.~~ Settled as D22. Sandy tracks it as `rappdw/sandy#503` (accepted in principle, not yet scheduled; field names not final). Until it ships, show activity as unknown, and detect the field by its presence, not by sandy's version. Background: with `SANDY_CLAUDE_ACTIVITY=1` (the default), sandy records each Claude session's turn state (`working`, `waiting` on a permission prompt, `idle`, `ended`) in `~/.claude/activity/activity-latest.json` inside the sandbox, and `SANDY_CODEX_ACTIVITY` does the same for Codex. That file is not a published contract, so tidepool does not read it.
 5. ~~File windows.~~ Settled as D23: an operator test comes first. The path seen inside the container is the workspace path, because sandy mounts the workspace at the same path.
 6. ~~Displacing other clients.~~ Settled as D24. Still open: whether `attach` itself warns (it would need a `--print-state` call before attaching, and after a network drop the count may still include tidepool's own dead client), or only `list` and the profile names do.

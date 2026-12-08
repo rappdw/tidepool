@@ -103,12 +103,37 @@ def _tab_color(rgb: Tuple[int, int, int]) -> Dict[str, Any]:
     }
 
 
+def refresh_argv(
+    tidepool_command: Sequence[str],
+    *,
+    config_path: Optional[str] = None,
+    display_name: Optional[str] = None,
+    profiles_dir: Optional[str] = None,
+    state_dir: Optional[str] = None,
+    tidepool_command_text: Optional[str] = None,
+) -> List[str]:
+    """The command that repeats a `tidepool iterm` run (layout `refresh_argv`)."""
+    argv = list(tidepool_command) + ["iterm"]
+    if config_path:
+        argv.append("--config=" + config_path)
+    if display_name:
+        argv.append("--display-name=" + display_name)
+    if profiles_dir:
+        argv.append("--profiles-dir=" + profiles_dir)
+    if state_dir:
+        argv.append("--state-dir=" + state_dir)
+    if tidepool_command_text is not None:
+        argv.append("--tidepool-command=" + tidepool_command_text)
+    return argv
+
+
 def render_iterm(
     document: Mapping[str, Any],
     *,
     tidepool_command: Sequence[str],
     config_path: Optional[str] = None,
     tz: Optional[tzinfo] = None,
+    refresh_argv: Optional[Sequence[str]] = None,
 ) -> Rendered:
     version = document.get("schema_version")
     if version != 1 or isinstance(version, bool):
@@ -192,6 +217,8 @@ def render_iterm(
         ],
         "tabs": tabs,
     }
+    if refresh_argv is not None:
+        layout["refresh_argv"] = list(refresh_argv)
     return Rendered({"Profiles": profiles}, layout, skipped)
 
 

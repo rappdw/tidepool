@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import sys
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from tidepool.attach import run_attach
 from tidepool.carry import carried_hosts, carry_forward
 from tidepool.config import ConfigError, config_path, load_config
 from tidepool.gather import gather
-from tidepool.iterm import dumps_json, render_iterm
+from tidepool.iterm import dumps_json, refresh_argv, render_iterm
 from tidepool.iterm_files import (
     DOCUMENT_FILE,
     LAYOUT_FILE,
@@ -20,8 +21,10 @@ from tidepool.iterm_files import (
     default_profiles_dir,
     default_state_dir,
     default_tidepool_command,
+    lock_path,
     parse_tidepool_command,
     read_previous,
+    refresh_lock,
     write_atomic,
     write_profiles,
 )
@@ -191,6 +194,13 @@ def _list(args: argparse.Namespace) -> int:
     return exit_status(doc)
 
 
+def _on_wait() -> None:
+    sys.stderr.write(
+        "tidepool: iterm: another refresh is running; waiting for it to finish\n"
+    )
+    sys.stderr.flush()
+
+
 def _iterm(args: argparse.Namespace) -> int:
     path = config_path(args.config, os.environ)
     try:
@@ -211,34 +221,56 @@ def _iterm(args: argparse.Namespace) -> int:
     explicit = args.config or os.environ.get("TIDEPOOL_CONFIG")
     cmd_config = os.path.abspath(path) if explicit else None
     mode = args.display_name or config.display_name
-    results = gather(config.hosts, config.timeout)
-    doc = build_document(
-        results,
-        datetime.now(timezone.utc),
-        groups=config.groups,
-        display_name=mode,
-    )
-    document_path = os.path.join(state_dir, DOCUMENT_FILE)
-    previous, warning = read_previous(document_path)
-    if warning:
-        print(f"tidepool: warning: {printable(warning)}", file=sys.stderr)
-    doc = carry_forward(doc, previous, groups=config.groups, display_name=mode)
-    rendered = render_iterm(doc, tidepool_command=command, config_path=cmd_config)
-    layout_path = os.path.join(state_dir, LAYOUT_FILE)
-    profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
-    target = profiles_path
-    try:
-        profiles_path = write_profiles(profiles_dir, dumps_json(rendered.profiles))
-        target = layout_path
-        write_atomic(layout_path, dumps_json(rendered.layout))
-        target = document_path
-        write_atomic(document_path, dumps_document(doc))
-    except OSError as e:
-        print(
-            f"tidepool: cannot write {printable(target)}: {e.strerror or e}",
-            file=sys.stderr,
+    lp = lock_path(state_dir)
+    with contextlib.ExitStack() as stack:
+        try:
+            stack.enter_context(refresh_lock(lp, _on_wait))
+        except OSError as e:
+            print(
+                f"tidepool: cannot write {printable(lp)}: {e.strerror or e}",
+                file=sys.stderr,
+            )
+            return 2
+        results = gather(config.hosts, config.timeout)
+        doc = build_document(
+            results,
+            datetime.now(timezone.utc),
+            groups=config.groups,
+            display_name=mode,
         )
-        return 2
+        document_path = os.path.join(state_dir, DOCUMENT_FILE)
+        previous, warning = read_previous(document_path)
+        if warning:
+            print(f"tidepool: warning: {printable(warning)}", file=sys.stderr)
+        doc = carry_forward(doc, previous, groups=config.groups, display_name=mode)
+        rendered = render_iterm(
+            doc,
+            tidepool_command=command,
+            config_path=cmd_config,
+            refresh_argv=refresh_argv(
+                command,
+                config_path=cmd_config,
+                display_name=args.display_name,
+                profiles_dir=os.path.abspath(args.profiles_dir) if args.profiles_dir else None,
+                state_dir=os.path.abspath(args.state_dir) if args.state_dir else None,
+                tidepool_command_text=args.tidepool_command,
+            ),
+        )
+        layout_path = os.path.join(state_dir, LAYOUT_FILE)
+        profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
+        target = profiles_path
+        try:
+            profiles_path = write_profiles(profiles_dir, dumps_json(rendered.profiles))
+            target = layout_path
+            write_atomic(layout_path, dumps_json(rendered.layout))
+            target = document_path
+            write_atomic(document_path, dumps_document(doc))
+        except OSError as e:
+            print(
+                f"tidepool: cannot write {printable(target)}: {e.strerror or e}",
+                file=sys.stderr,
+            )
+            return 2
     n = len(rendered.profiles["Profiles"])
     sys.stdout.write(
         f"wrote {n} profile{'' if n == 1 else 's'} to {profiles_path}\n"

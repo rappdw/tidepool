@@ -1,0 +1,38 @@
+"""A fake `tidepool` child for the iTerm2 script's refresh tests.
+
+Run as `python fake_tidepool.py ARGS...`. Standard library only; 3.9 syntax.
+Behaviour comes from environment variables: FAKE_TIDEPOOL_LOG (required),
+FAKE_TIDEPOOL_WAIT_FOR, FAKE_TIDEPOOL_STDERR, FAKE_TIDEPOOL_SIGNAL,
+FAKE_TIDEPOOL_EXIT. It writes no layout. Not a test module.
+"""
+
+import json
+import os
+import sys
+import time
+
+record = {
+    "argv": sys.argv[1:],
+    "cwd": os.getcwd(),
+    "pid": os.getpid(),
+    "pythonpath": os.environ.get("PYTHONPATH"),
+    "pythonhome": os.environ.get("PYTHONHOME"),
+    "stdin": sys.stdin.read(),
+}
+fd = os.open(os.environ["FAKE_TIDEPOOL_LOG"], os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+os.write(fd, (json.dumps(record) + "\n").encode("utf-8"))
+os.close(fd)
+
+wait_for = os.environ.get("FAKE_TIDEPOOL_WAIT_FOR")
+if wait_for:
+    while not os.path.exists(wait_for):
+        time.sleep(0.02)
+text = os.environ.get("FAKE_TIDEPOOL_STDERR")
+if text:
+    sys.stderr.write(text)
+    sys.stderr.flush()
+sig = os.environ.get("FAKE_TIDEPOOL_SIGNAL")
+if sig:
+    os.kill(os.getpid(), int(sig))
+    time.sleep(5)
+sys.exit(int(os.environ.get("FAKE_TIDEPOOL_EXIT", "0")))

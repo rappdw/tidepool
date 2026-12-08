@@ -1,10 +1,13 @@
 """The iTerm2 script: open tabs for new tidepool sessions and group them.
 
-Install by hand as ``tidepool_tabs.py`` in iTerm2's Scripts folder. Reads the
-layout file ``tidepool iterm`` writes (docs/DESIGN.md 3.5) and imports nothing
-from tidepool, so it runs alone in iTerm2's Python.
+Install by hand as ``tidepool_tabs.py`` in iTerm2's Scripts/AutoLaunch folder.
+It stays running and registers the script function ``tidepool_refresh()``, which
+a key can invoke. Reads the layout file ``tidepool iterm`` writes
+(docs/DESIGN.md 3.5) and imports nothing from tidepool, so it runs alone in
+iTerm2's Python.
 """
 
+import asyncio
 import json
 import os
 import sys
@@ -12,6 +15,11 @@ import sys
 import iterm2
 
 LAYOUT_VERSION = 1
+REFRESH_TIMEOUT = 600.0     # seconds before the child is killed
+PROFILE_WAIT = 10.0         # seconds to wait for iTerm2 to load the profiles
+PROFILE_POLL = 0.25         # seconds between profile queries
+ALERT_TITLE = "tidepool refresh failed"
+_refresh = {"task": None}   # the running refresh task, if any (keeps a reference)
 
 
 class LayoutError(Exception):
@@ -69,6 +77,13 @@ def load_layout(path):
         if not ok:
             raise LayoutError("%s: a group has no name or a bad color" % path)
         names.add(g["name"])
+    argv = layout.get("refresh_argv")
+    if "refresh_argv" in layout and not (
+        isinstance(argv, list)
+        and argv
+        and all(isinstance(a, str) and a != "" for a in argv)
+    ):
+        raise LayoutError("%s: refresh_argv is not a list of strings" % path)
     for t in tabs:
         ok = (
             isinstance(t, dict)
@@ -211,6 +226,15 @@ async def apply_layout(connection, layout):
     return counts
 
 
+def summary_line(c):
+    return (
+        "tidepool: opened %d tab(s) (%d by profile name), created %d group(s), "
+        "moved %d, ungrouped %d, failed %d"
+        % (c["opened"], c["by_name"], c["groups_created"], c["moved"],
+           c["ungrouped"], c["failed"])
+    )
+
+
 async def main(connection):
     path = default_layout_path(os.path.expanduser("~"))
     try:
@@ -219,13 +243,137 @@ async def main(connection):
         say("tidepool: %s" % e)
         return
     c = await apply_layout(connection, layout)
-    say(
-        "tidepool: opened %d tab(s) (%d by profile name), created %d group(s), "
-        "moved %d, ungrouped %d, failed %d"
-        % (c["opened"], c["by_name"], c["groups_created"], c["moved"],
-           c["ungrouped"], c["failed"])
-    )
+    say(summary_line(c))
+
+
+def child_env(environ):
+    env = dict(environ)
+    env.pop("PYTHONHOME", None)
+    env.pop("PYTHONPATH", None)
+    return env
+
+
+def read_refresh_argv(path):
+    argv = load_layout(path).get("refresh_argv")
+    if argv is None:
+        raise LayoutError(
+            "%s: has no refresh command; run `tidepool iterm` once in a "
+            "terminal first" % path
+        )
+    return argv
+
+
+async def wait_for_profiles(connection, guids):
+    """GUIDs iTerm2 still has not loaded after PROFILE_WAIT seconds."""
+    if not guids:
+        return set()
+    loop = asyncio.get_event_loop()
+    end = loop.time() + PROFILE_WAIT
+    while True:
+        try:
+            profiles = await iterm2.PartialProfile.async_query(connection)
+        except Exception:
+            return set()
+        missing = set(guids) - set(p.guid for p in profiles)
+        if not missing or loop.time() >= end:
+            return missing
+        await asyncio.sleep(PROFILE_POLL)
+
+
+async def _fail(connection, message, rc=None):
+    say("tidepool: refresh failed: " + message)
+    try:
+        await iterm2.Alert(ALERT_TITLE, message).async_run(connection)
+    except Exception:
+        pass
+    return {"exit": rc, "applied": False, "counts": None, "error": message}
+
+
+async def refresh(connection, home=None):
+    rc = None
+    try:
+        if home is None:
+            home = os.path.expanduser("~")
+        path = default_layout_path(home)
+        try:
+            argv = read_refresh_argv(path)
+        except LayoutError as e:
+            return await _fail(connection, str(e))
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=home,
+                env=child_env(os.environ)
+            )
+        except OSError as e:
+            return await _fail(
+                connection, "cannot run %s: %s" % (argv[0], e.strerror or e)
+            )
+        try:
+            out, err = await asyncio.wait_for(proc.communicate(), REFRESH_TIMEOUT)
+        except asyncio.TimeoutError:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            await proc.wait()
+            return await _fail(
+                connection,
+                "tidepool iterm did not finish within %g seconds" % REFRESH_TIMEOUT,
+            )
+        out_lines = out.decode("utf-8", errors="replace").splitlines()
+        err_lines = err.decode("utf-8", errors="replace").splitlines()
+        for line in out_lines + err_lines:
+            say(line)
+        rc = proc.returncode
+        if rc not in (0, 1):
+            message = "tidepool iterm exited with status %d" % rc
+            if err_lines:
+                message += "\n" + "\n".join(err_lines[-10:])
+            return await _fail(connection, message, rc)
+        try:
+            layout = load_layout(path)
+        except LayoutError as e:
+            return await _fail(connection, str(e), rc)
+        missing = await wait_for_profiles(
+            connection, [t["guid"] for t in layout["tabs"]]
+        )
+        if missing:
+            say(
+                "tidepool: iTerm2 has not loaded %d profile(s) after %g seconds; "
+                "opening the rest" % (len(missing), PROFILE_WAIT)
+            )
+        counts = await apply_layout(connection, layout)
+        say(summary_line(counts))
+        return {"exit": rc, "applied": True, "counts": counts, "error": None}
+    except Exception as e:
+        return await _fail(connection, repr(e), rc)
+
+
+def start_refresh(connection, home=None):
+    task = _refresh["task"]
+    if task is not None and not task.done():
+        say("tidepool: a refresh is already running; this one is skipped")
+        return "busy"
+    _refresh["task"] = asyncio.ensure_future(refresh(connection, home))
+    return "started"
+
+
+async def daemon(connection):
+    @iterm2.RPC
+    async def tidepool_refresh():
+        return start_refresh(connection)
+
+    try:
+        await tidepool_refresh.async_register(connection)
+    except Exception as e:
+        say("tidepool: could not register tidepool_refresh(): %s" % e)
+        return
+    say("tidepool: ready; bind a key to the script function tidepool_refresh()")
 
 
 if __name__ == "__main__":
-    iterm2.run_until_complete(main)
+    iterm2.run_forever(daemon)

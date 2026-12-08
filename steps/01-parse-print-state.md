@@ -146,7 +146,7 @@ All five are spec-derived. Sanitising rules: host labels `host-a`/`host-b`; user
 with 2-space indent is fine; parsing does not depend on layout.
 
 **`light-spec-example.json`** (macOS host). The spec's example verbatim except:
-`sandy_home` → `/Users/user/.sandy`; `host_id` → `host-a`; every `/Users/drapp/…`
+`sandy_home` → `/Users/user/.sandy`; `host_id` → `host-a`; every `/Users/<user>/…`
 → `/Users/user/…`; elided values (`"sha256:abc..."`, `"2026-04-15T..."`,
 `"sha256:9f2c…"`, `"abc123..."`) replaced with complete placeholders; then light-mode
 rules applied (Findings 2). The result, which the implementer writes exactly:

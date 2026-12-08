@@ -45,13 +45,13 @@ Abridged example (full mode; light mode drops `image_stale` from container entri
 ```json
 {
   "schema_version": 4,
-  "host_id": "drapp-mbp",
+  "host_id": "user-mbp",
   "host_id_source": "hostname",
   "docker_reachable": true,
   "sandboxes": [
     {
       "name": "zork-3dfda686",
-      "workspace_path": "/Users/drapp/dev/foo/zork",
+      "workspace_path": "/Users/user/dev/foo/zork",
       "workspace_exists": true,
       "agents": ["claude"],
       "last_used_at": "2026-04-20T14:45:00Z"

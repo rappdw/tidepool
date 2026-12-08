@@ -5,6 +5,8 @@ the three ``api_mode`` variants of ``profile_guid`` support. Not a test module.
 """
 
 import asyncio
+import inspect
+import json
 import types
 
 
@@ -125,6 +127,18 @@ class World:
         self.app_fetched = False
         self.calls = []
         self._n = {}
+        self.rpcs = {}
+        self.profiles_file = None
+        self.load_after = 0
+        self.queries = 0
+        self.register_error = None
+        self.query_error = None
+        self.alert_error = None
+
+    def sync_profiles(self):
+        with open(self.profiles_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self.known_profiles = {p["Guid"]: p["Name"] for p in data["Profiles"]}
 
     def _id(self, prefix):
         self._n[prefix] = self._n.get(prefix, 0) + 1
@@ -202,8 +216,52 @@ def make_fake_iterm2(world):
     def run_until_complete(coro):
         return asyncio.run(coro(object()))
 
+    run_forever = run_until_complete
+
+    def RPC(func):
+        async def async_register(connection, timeout=None):
+            if world.register_error is not None:
+                raise world.register_error
+            world.calls.append(
+                ("register", func.__name__,
+                 sorted(inspect.signature(func).parameters), timeout)
+            )
+            world.rpcs[func.__name__] = func
+
+        func.async_register = async_register
+        return func
+
+    class _QueriedProfile:
+        def __init__(self, guid):
+            self.guid = guid
+
+    class PartialProfile:
+        @staticmethod
+        async def async_query(connection, guids=None, properties=None):
+            world.calls.append(("query_profiles",))
+            world.queries += 1
+            if world.query_error is not None:
+                raise world.query_error
+            if world.profiles_file is not None and world.queries > world.load_after:
+                world.sync_profiles()
+            return [_QueriedProfile(g) for g in world.known_profiles]
+
+    class Alert:
+        def __init__(self, title, subtitle, window_id=None):
+            self.title, self.subtitle = title, subtitle
+
+        async def async_run(self, connection):
+            if world.alert_error is not None:
+                raise world.alert_error
+            world.calls.append(("alert", self.title, self.subtitle))
+            return 1000
+
     mod.async_get_app = async_get_app
     mod.Window = Window
+    mod.RPC = RPC
+    mod.run_forever = run_forever
+    mod.PartialProfile = PartialProfile
+    mod.Alert = Alert
     mod.Color = Color
     mod.TabGroup = FakeGroup
     mod.run_until_complete = run_until_complete

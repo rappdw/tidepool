@@ -5,19 +5,22 @@ See ``docs/DESIGN.md`` 3.5.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import shlex
 import shutil
 import sys
 import tempfile
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Tuple
 
 from tidepool.carry import check_previous
 
 PROFILES_FILE = "tidepool.json"
 LAYOUT_FILE = "iterm-layout.json"
 DOCUMENT_FILE = "iterm-document.json"
+LOCK_SUFFIX = ".lock"
 
 
 def _home(environ: Mapping[str, str]) -> str:
@@ -107,3 +110,22 @@ def read_previous(path: str) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
 
 def _ignored(path: str, reason: str) -> str:
     return f"{path}: ignored ({reason}); nothing carried forward"
+
+
+def lock_path(state_dir: str) -> str:
+    return os.path.abspath(state_dir) + LOCK_SUFFIX
+
+
+@contextlib.contextmanager
+def refresh_lock(path: str, on_wait: Callable[[], None]) -> Iterator[None]:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            on_wait()
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
