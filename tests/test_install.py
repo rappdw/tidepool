@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BASH = "/bin/bash" if os.path.exists("/bin/bash") else shutil.which("bash")
 FAKE_CURL = ROOT / "tests" / "fakes" / "fake_curl.py"
 SYSTEM_PATH = "/usr/bin:/bin"
-ALLOWED_TOOLS = ["chmod", "cmp", "cp", "find", "gzip", "mkdir", "mktemp", "mv",
+ALLOWED_TOOLS = ["cat", "chmod", "cmp", "cp", "find", "gzip", "mkdir", "mktemp", "mv",
                  "rm", "sed", "tar"]
 MARK = "# tidepool launcher, written by tidepool's install.sh; replaced on update."
 URL = "https://github.com/rappdw/tidepool/archive/%s.tar.gz"
@@ -413,16 +413,31 @@ class PythonTest(Case):
 
 
 class ToolsTest(Case):
-    def test_runs_with_only_allowed_tools(self):
+    def only_dir(self, python_body):
         only = self.root / "only"
         only.mkdir()
         write_exec(only / "curl", (self.bin / "curl").read_text())
-        write_exec(only / "python3", "#!/bin/sh\nexec %s \"$@\"\n"
-                   % shlex.quote(sys.executable))
+        write_exec(only / "python3", "#!/bin/sh\n" + python_body)
         for tool in ALLOWED_TOOLS:
             found = shutil.which(tool)
             self.assertIsNotNone(found, tool)
             os.symlink(found, str(only / tool))
+        return only
+
+    def test_error_path_with_only_allowed_tools(self):
+        only = self.only_dir(
+            "echo 'xcrun: error: invalid active developer path' >&2\nexit 1\n")
+        r = self.run_install(local=False, python=False, piped=True, PATH=str(only))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(
+            r.stderr,
+            "tidepool: error: %s did not run (exit 1); on a Mac, install the Command "
+            "Line Tools: xcode-select --install\nxcrun: error: invalid active "
+            "developer path\n" % (only / "python3"))
+        self.assert_nothing_written()
+
+    def test_runs_with_only_allowed_tools(self):
+        only = self.only_dir("exec %s \"$@\"\n" % shlex.quote(sys.executable))
         r = self.ok(self.run_install(local=False, python=False, piped=True,
                                      PATH=str(only)))
         self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.1.0\n")
@@ -552,7 +567,7 @@ class SettingsTest(Case):
         (self.src / "tidepool" / "iterm_tabs.py").unlink()
         self.refused(self.run_install(),
                      "%s is not a tidepool source (no tidepool/iterm_tabs.py)"
-                     % self.src.resolve())
+                     % self.src)
 
     def test_download_failure(self):
         r = self.run_install(local=False, FAKE_CURL_EXIT="22")

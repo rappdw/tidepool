@@ -430,3 +430,21 @@ Before the operator promotes `build` to `main`, I1 or I2; after, I3.
 - Writing iTerm2 key bindings (manual, step 07), editing shell start-up files, creating a
   sample `tidepool.conf`, removing the step 06 script copy.
 - Anything on the hosts (tidepool installs nothing there).
+
+## Orchestrator additions
+
+- **macOS CI fix (operator-approved, second commit).** `test_not_a_tidepool_source`
+  expected `self.src.resolve()` but §4.3 says the local folder is made absolute with
+  `cd ... && pwd`, which keeps symlinks, so the installer prints the path as given. On
+  macOS `TMPDIR` is under `/var`, a symlink to `/private/var`, so the two differed. The
+  installer is unchanged; the test now expects `str(self.src)`, the path it passed in. No
+  other `resolve()`/`realpath` of a temporary path exists in `tests/test_install.py` or
+  `tests/test_version.py` (the only other uses resolve the repository root). `make check`
+  passes normally and with `TMPDIR` pointing at a symlink to a real folder.
+- **`cat` added to the tool list (verifier round 3).** `install.sh` passes the
+  interpreter's stderr through with `cat` on the "did not run" error path, and `cat` was in
+  neither §3.6's "Needs" list nor `ALLOWED_TOOLS`. Both now list it (it is in `/bin` on
+  every Mac). New `ToolsTest.test_error_path_with_only_allowed_tools` runs the
+  broken-`python3` path with only the allowed tools on `PATH` and asserts stderr exactly;
+  it fails with `cat: command not found` when `cat` is left out of `ALLOWED_TOOLS`. A scan
+  of `install.sh` found no other external command (the rest are builtins or listed tools).

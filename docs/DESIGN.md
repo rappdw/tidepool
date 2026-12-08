@@ -316,7 +316,7 @@ It never creates, changes or removes `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf`
 
 **Safe to pipe.** The script's top level holds only comments, function definitions and, as its last line, the call of its main function, so a download cut short runs nothing.
 
-**Needs** only what a stock Mac has: `/bin/bash` 3.2 (no bash 4 features), `curl`, `tar`, `gzip`, `mktemp`, `mkdir`, `cp`, `mv`, `rm`, `chmod`, `cmp`, `find`, `sed`, and `python3` 3.9 or later (the Command Line Tools' `/usr/bin/python3`, D12).
+**Needs** only what a stock Mac has: `/bin/bash` 3.2 (no bash 4 features), `curl`, `tar`, `gzip`, `mktemp`, `mkdir`, `cp`, `mv`, `rm`, `chmod`, `cmp`, `find`, `sed`, `cat` (to pass the interpreter's own error text through), and `python3` 3.9 or later (the Command Line Tools' `/usr/bin/python3`, D12).
 
 **Exit status.** `0` installed or updated; `1` it stopped (the message says why); `2` it was given arguments.
 
