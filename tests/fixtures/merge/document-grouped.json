@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-07T12:00:00Z",
+  "hosts": [
+    {
+      "alias": "host-c",
+      "status": "ok",
+      "error": null,
+      "host_id": "host-b",
+      "host_id_source": "env",
+      "docker_reachable": true,
+      "unattachable": [],
+      "warnings": []
+    },
+    {
+      "alias": "host-a",
+      "status": "ok",
+      "error": null,
+      "host_id": "host-a",
+      "host_id_source": "hostname",
+      "docker_reachable": true,
+      "unattachable": [],
+      "warnings": []
+    },
+    {
+      "alias": "host-d",
+      "status": "ok",
+      "error": null,
+      "host_id": null,
+      "host_id_source": null,
+      "docker_reachable": true,
+      "unattachable": [
+        {
+          "sandbox": "legacy-4444dddd",
+          "container": "sandy-legacy-4444dddd",
+          "reason": "workspace-unknown",
+          "message": "daemon session legacy-4444dddd is running but sandy does not know its workspace path",
+          "attached_clients": null,
+          "started_at": "2026-12-01T10:00:00Z",
+          "updated_at": null
+        },
+        {
+          "sandbox": "orphan-5555eeee",
+          "container": "sandy-orphan-5555eeee",
+          "reason": "no-sandbox-entry",
+          "message": "daemon session orphan-5555eeee is running but sandy lists no sandbox for it",
+          "attached_clients": 0,
+          "started_at": "2026-12-01T09:00:00Z",
+          "updated_at": null
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "sessions": [
+    {
+      "host": "host-c",
+      "sandbox": "alpha-1111aaaa",
+      "workspace_path": "/home/user/dev/alpha",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "attached_clients": 0,
+      "started_at": "2026-12-01T08:00:00Z",
+      "updated_at": null,
+      "last_used_at": "2026-11-30T09:00:00Z",
+      "container": "sandy-alpha-1111aaaa",
+      "group": [
+        "work"
+      ],
+      "display_name": "alpha @ host-c"
+    },
+    {
+      "host": "host-c",
+      "sandbox": "beta-2222bbbb",
+      "workspace_path": "/home/user/dev/beta",
+      "workspace_exists": true,
+      "agents": null,
+      "attached_clients": 2,
+      "started_at": "2026-12-02T10:15:00Z",
+      "updated_at": "2026-12-03T04:00:00Z",
+      "last_used_at": "2026-11-29T18:00:00Z",
+      "container": "sandy-beta-2222bbbb",
+      "group": [],
+      "display_name": "beta"
+    },
+    {
+      "host": "host-a",
+      "sandbox": "zork-3dfda686",
+      "workspace_path": "/Users/user/dev/foo/zork",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "attached_clients": 1,
+      "started_at": "2026-04-20T14:00:00Z",
+      "updated_at": "2026-04-20T13:30:00Z",
+      "last_used_at": "2026-04-20T14:45:00Z",
+      "container": "sandy-zork-3dfda686",
+      "group": [
+        "work",
+        "foo"
+      ],
+      "display_name": "zork"
+    },
+    {
+      "host": "host-d",
+      "sandbox": "alpha-1111aaaa",
+      "workspace_path": "/home/user/dev/alpha",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "attached_clients": 1,
+      "started_at": "2026-12-01T08:00:00Z",
+      "updated_at": null,
+      "last_used_at": "2026-11-30T09:00:00Z",
+      "container": "sandy-alpha-1111aaaa",
+      "group": [
+        "work"
+      ],
+      "display_name": "alpha @ host-d"
+    }
+  ],
+  "groups": [
+    {
+      "path": [
+        "work"
+      ]
+    },
+    {
+      "path": [
+        "work",
+        "foo"
+      ]
+    }
+  ]
+}

@@ -51,8 +51,8 @@ class ListingTest(unittest.TestCase):
         ])
         out, _ = render_list(d, tz=timezone.utc)
         lines = out.splitlines()
-        self.assertEqual(lines[1].split(), ["host-a", "~/p", "unknown", "unknown", "unknown"])
-        self.assertEqual(lines[2].split()[:4], ["host-a", "~/p", "none", "0"])
+        self.assertEqual(lines[1].split(), ["a", "host-a", "~/p", "unknown", "unknown", "unknown"])
+        self.assertEqual(lines[2].split()[:5], ["b", "host-a", "~/p", "none", "0"])
         self.assertNotIn("!", out)
         self.assertNotIn("None", out)
 

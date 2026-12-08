@@ -4,7 +4,7 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-> **Status:** `list` and `attach` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. Still to come: the iTerm2 profiles (`iterm`), grouping and display names, and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
+> **Status:** `list` and `attach` work today: `list` gathers every configured host over SSH and prints one table (or the merged JSON); `attach` opens a session and reconnects after a network drop. `list` also groups sessions and names them by workspace (see Config file). Still to come: the iTerm2 profiles (`iterm`) and an installer that puts a `tidepool` command on your `PATH`. See `docs/DESIGN.md`.
 
 ## Use
 
@@ -13,11 +13,12 @@ No `tidepool` command is installed yet. Today, run it from a checkout of this re
 ```sh
 python3 -m tidepool list          # every sandy session on every configured host
 python3 -m tidepool list --json   # the same, as the merged JSON document
+python3 -m tidepool list --display-name slug   # name sessions by sandbox slug for this run
 ```
 
 Once an installer exists, the same commands will be written `tidepool list` and `tidepool list --json`; the rest of this README uses that short form. `tidepool iterm` (write or refresh the iTerm2 profiles) is not built yet.
 
-`tidepool list` asks every host in parallel (over `ssh`) and prints one row per session: host, workspace, agents, attached clients and start time in your local time. A value sandy did not report is shown as `unknown`. A `!` in the CLIENTS column means a client is attached to that session. **The last attach wins:** opening that session from tidepool will displace the client already attached, such as a terminal you have open.
+`tidepool list` asks every host in parallel (over `ssh`) and prints one row per session: name, host, workspace, agents, attached clients and start time in your local time. The NAME column is the workspace's name (the sandbox slug with `--display-name slug` or `display_name = slug`); where two sessions would share a name, ` @ host` is added. When any session is in a group (below), rows are listed in blocks headed `[group]`, `[group/sub]`, then `[no group]`. A value sandy did not report is shown as `unknown`. A `!` in the CLIENTS column means a client is attached to that session. **The last attach wins:** opening that session from tidepool will displace the client already attached, such as a terminal you have open.
 
 A host that is down, slow, lacks sandy or prints noise is reported on stderr, one line each, and the other hosts are still listed. Exit status: 0 when every host answered, 1 when at least one did not, 2 when tidepool could not run (for example a bad config file), 130 after Ctrl-C.
 
@@ -54,6 +55,25 @@ sandy = /opt/sandy/bin/sandy
 [host mac]
 local = yes
 ```
+
+Groups and names, optional:
+
+```ini
+[tidepool]
+# workspace (default) or slug
+display_name = workspace
+
+# the first group (in file order) with a matching pattern wins:
+# put specific groups before general ones
+[group sandy/ui]
+match = sandy-ui
+
+[group sandy]
+match = sandy tidepool
+        /home/*/dev/sandy-*
+```
+
+A `[group PATH]` section names a group (`sandy`, or nested `sandy/ui`; a parent needs no section of its own). `match` lists patterns separated by white space or continuation lines. A pattern without `/` is matched against the workspace's last path part; one with `/` must start with `/` or `*` and is matched against the whole workspace path. Matching is shell-style (`*`, `?`, `[...]`), case-sensitive, and `*` also matches `/`; write a space inside a pattern as `?` or `[ ]`. The host is not considered, so the same project on two hosts lands in one group. A session matching no group is ungrouped. `display_name` is `workspace` (default) or `slug`.
 
 Comments are whole lines starting with `#` or `;`; inline comments are not supported. A `sandy` path is absolute or starts with `~/`; a path that needs quoting assumes a POSIX-like login shell (sh, bash, zsh) on that host. Only one host may be `local`. Any other section or key is an error that names the file and the problem. tidepool needs only SSH access and sandy on each host. Nothing extra runs on the hosts, and SSH never prompts (`BatchMode`), so keys must work without a password.
 
