@@ -31,3 +31,15 @@ Built from six inputs, in this order: `host-c` from `light-two-sessions.json`;
 `{"schema_version": 5}` (an `unsupported-schema` failure).
 
 Regenerate only when the document format changes on purpose, and review the diff.
+
+## gather/
+
+| File | Content |
+|---|---|
+| `bash5-advice.txt` | Sandy's bash-5 advice as stderr (exit 1), approximated from sandy's `bash5 guard` script (2026-12-07): the first two lines are sandy's text with a sample version, the rest a sanitised stand-in for the macOS install hints. Not real output. |
+
+## list/
+
+| File | Content |
+|---|---|
+| `six-hosts.stdout.txt`, `six-hosts.stderr.txt` | Expected `tidepool list` output for `merge/document-six-hosts.json` at UTC-5. Written by hand from the step 03 plan, not generated; do not regenerate to make a test pass. |

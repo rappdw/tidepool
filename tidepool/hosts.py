@@ -1,0 +1,55 @@
+"""How to run sandy on a host: by full path, over ssh or directly (D27).
+
+Shared by gathering (step 03) and attaching (step 04). Pure: no I/O.
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+from dataclasses import dataclass
+from typing import List, Mapping, Optional, Sequence
+
+DEFAULT_SANDY = "~/.local/bin/sandy"
+GATHER_SSH_OPTIONS = ("-n", "-T", "-o", "BatchMode=yes")
+PRINT_STATE_ARGS = ("--print-state", "light")
+
+
+@dataclass(frozen=True)
+class Host:
+    alias: str
+    local: bool = False
+    sandy: str = DEFAULT_SANDY  # absolute, or "~/" + non-empty remainder
+
+
+def remote_command(sandy: str, args: Sequence[str]) -> str:
+    """One command string for the remote login shell.
+
+    A leading ``~/`` stays unquoted so the remote shell expands it.
+    """
+    if sandy.startswith("~/"):
+        head = "~/" + shlex.quote(sandy[2:])
+    else:
+        head = shlex.quote(sandy)
+    return " ".join([head] + [shlex.quote(a) for a in args])
+
+
+def local_sandy_path(sandy: str, env: Mapping[str, str]) -> str:
+    if sandy.startswith("~/"):
+        home = env.get("HOME") or os.path.expanduser("~")
+        return os.path.join(home, sandy[2:])
+    return sandy
+
+
+def sandy_argv(
+    host: Host,
+    args: Sequence[str],
+    *,
+    ssh_options: Sequence[str] = (),
+    env: Optional[Mapping[str, str]] = None,
+) -> List[str]:
+    if host.local:
+        return [local_sandy_path(host.sandy, os.environ if env is None else env)] + list(
+            args
+        )
+    return ["ssh"] + list(ssh_options) + [host.alias, remote_command(host.sandy, args)]
