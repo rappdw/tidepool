@@ -88,6 +88,26 @@ Attaches an interactive client to a running daemon session. It needs a TTY, so u
 
 Sandy's daemon guide puts connection resilience "below sandy": the session survives any client drop, and keeping the link alive is the transport's job (SSH keepalives plus retry, Eternal Terminal, and so on). Sandy needs no changes for any of them.
 
+## 2a. `sandy --start --workspace PATH` (D28)
+
+Read 2026-12-09 from sandy's `docs/guide/daemon.md` ("Exit codes") and `SPEC_INTROSPECTION.md` (`--approvals`, the `--workspace` entry of `cli_flags`), sandy `main`, and confirmed with sandy's maintainers for 2.13.0-dev. Starts a detached daemon session for the workspace and returns once it is attachable. `--workspace` is a published flag for `--start`. Pass an absolute path, since a relative one is resolved against the remote login directory. A second `--start` of a running session is a no-op. Starting several workspaces at once is safe.
+
+**It needs a TTY for approvals:** the approval gates (privileged workspace keys, the `.sandy/Dockerfile`, escaping symlinks) prompt on the `--start` client's terminal. Over `ssh -t` they prompt and accept answers as in a local terminal. Without a terminal on stdin, a gate that cannot ask fails closed (`6`) or quietly weakens the session (keys dropped, base image). A first `--start` on a host may also build images for many minutes, so its output must stay visible.
+
+| Exit | Meaning |
+|---|---|
+| `0` | Ready: the session exists and can be attached. |
+| `1` | A usage error or a failure not covered below, including a `--workspace` path that does not exist or is not a directory, and Docker missing or not responding. |
+| `6` | Refused before the container was ready; the error names the cause: an approval that could not be answered, a refused workspace (`$HOME`, a directory holding it, or one in or around `$SANDY_HOME`), a missing or expired agent credential (it names `sandy --login AGENT`), a sandbox below the compatibility floor, or a config, feature, named-session or network-isolation error. Nothing is left running. |
+| `7` | The container is crash-looping. |
+| `8` | Timed out: 600 seconds wall clock, or three unanswered checks of an unresponsive session (which is left running). |
+| `9` | A named Claude session did not come up; the container is left running. |
+| `255` (from `ssh`) | Not sandy: ssh could not connect or authenticate. |
+
+Interrupting the client (Ctrl-C, closing the tab) leaves whatever already started running on the host; running `--start` again is safe, but while a supervisor is still finishing, the workspace is locked and `--start` fails until it is done.
+
+**PATH on a Mac host:** a non-interactive `ssh HOST CMD` gets a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin` is typical), so Docker Desktop's `/usr/local/bin/docker` or Homebrew's `/opt/homebrew/bin` may be missing (exit `1`, "Docker is not installed or not in PATH."). zsh reads `~/.zshenv` for such commands, not `~/.zprofile` or `~/.zshrc`. Sandy finds bash 5 by itself in the standard Homebrew locations.
+
 ## 3. `sandy --print-version`
 
 One JSON document with `schema_version`, `version`, `commit` and `full_version`. It is a cheap reachability and version probe. `sandy --version` prints exactly `sandy <full_version>` and is understood by every sandy version.
@@ -96,4 +116,5 @@ One JSON document with `schema_version`, `version`, `commit` and `full_version`.
 
 - Anything under `~/.sandy` other than through the commands above.
 - Container names, Docker labels, and sandy's tmux socket or session layout inside the container.
-- `--start` and `--stop` are out of scope for tidepool. Their exit codes are a published contract if that ever changes.
+- `--stop` is out of scope for tidepool (D28 covers starting only).
+- `sandy --approvals` is published but not used: `--start` runs on a terminal, so the gates are answered there.

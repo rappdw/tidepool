@@ -15,6 +15,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 07 | Refresh key binding | 06 | done |
 | 08 | One-line installer | 03, 04, 06 | done |
 | 09 | User docs and Mac check list | 07, 08 | done |
+| 10 | Start a session (`tidepool start`) | 09 | todo |
 
 Not scheduled: live status (D22). It waits for sandy to publish a per-session activity field; the operator adds a step when it does.
 
@@ -184,3 +185,64 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - Every command and option shown in the README exists, and its documented output matches the program's output on fixtures (a test runs the documented examples against fakes).
 - The README states that opening a session displaces any other attached client.
 - `docs/MAC-CHECKS.md` gives, for each check, the exact command to run on the Mac and what Dan should see, and covers at least: real `--print-state light` from each host kind compared against the fixtures, `tidepool list` against real hosts, a reconnect after a network drop, iTerm2 picking up and refreshing the profiles, the refresh key binding, the installer, and the file-windows test: in a session, print a path; Cmd-click it; it opens in VS Code via `code --remote ssh-remote+<host> <path>`, or record what happens instead.
+
+## Step 10: Start a session (`tidepool start`)
+
+**Goal.** From tidepool, Dan can start a new sandy session on any configured host, optionally placing it in an existing group, without leaving for a shell (D28, decided 2026-12-09).
+
+**Build.**
+- `tidepool start [--config PATH] [--group GROUP | --no-group] [HOST [WORKSPACE]]`.
+  - Any value not given is asked for on the terminal, in this order:
+    - the host, as a numbered list of the configured hosts;
+    - the workspace, an absolute path (relative input is refused);
+    - the group, as a numbered list of the configured groups plus "by the match rules" (the default) and "none".
+  - Without a terminal it asks nothing; a missing value is then a usage error (exit 2).
+- **Running the start.**
+  - The command is `sandy --start --workspace WORKSPACE`, built with `tidepool.hosts` as `attach` builds its command: over `ssh -t` for a remote host, directly for the local host (D27).
+  - Use only the contract in `docs/SANDY-CONTRACTS.md` 2a.
+  - sandy's output and prompts pass through unchanged, since approvals and a first image build happen there. tidepool parses none of it.
+- **Result.**
+  - Map each exit code to one line telling the operator what happened and what to do: `0`, `1`, `6`, `7`, `8`, `9`, ssh's `255`, `127`, and a signal.
+  - Exit with sandy's code, or ssh's for `255`.
+- **Group placement (D28, option A),** only after exit `0` and only when a group was chosen.
+  - Add the workspace's full path as a `match` pattern of that group's section in `tidepool.conf`:
+    - when the section has a `match`, as one added continuation line after its last line;
+    - when it has none, as an added `match = PATH` line.
+  - Every other line of the file stays byte for byte, comments included. Write it atomically (a temporary file in the same folder, then rename).
+  - A path that cannot be a pattern as it is (it contains `*`, `?`, `[`, white space or a control character) is written with `?` for white space, or, if it contains glob characters, refused with a message saying what to add by hand.
+  - **Before writing, check the result with tidepool's own matcher.**
+    - If an earlier group in file order would claim the workspace, say so and write nothing.
+    - If the group already matches it, write nothing and say so.
+  - With "none", write nothing, and say which group the match rules give it, if any.
+- **iTerm2.**
+  - A new script function `tidepool_new()` in `tidepool_tabs.py`, bound to a key like `tidepool_refresh()`. It opens a tab in tidepool's window running `tidepool start`, with the recorded `PATH` and the same `--config` the refresh uses.
+  - It waits for that session to end: `iterm2.SessionTerminationMonitor`, matched by session id. Read the exit status from a file the tab's command writes (`...; echo $? > FILE`) in the state folder, not from iTerm2 variables.
+  - On `0` it closes the tab and runs the refresh, so the new session gets its normal tab in its group.
+  - On anything else it leaves the tab open showing the output.
+  - Verify every iTerm2 API call against iTerm2's own documentation or source, recording what was read and when (CLAUDE.md), as step 07 did.
+- **Docs.**
+  - README: a "Start a session" section, the key binding, and what each exit means.
+  - `docs/DESIGN.md`: a new section 3.8 for `tidepool start` and the config edit.
+  - `docs/MAC-CHECKS.md`: new checks.
+  - Do not edit section 2 (D28 is already there).
+
+**Acceptance.**
+- With fake `ssh` and fake `sandy` executables, each exit code (`0`, `1`, `6`, `7`, `8`, `9`, `255`) produces its documented message and exit status. The remote command is exactly `sandy --start --workspace WS`, run with `ssh -t` (remote) or directly (local), the workspace being quoted for the remote shell.
+- The prompts, driven through a pseudo-terminal in a test, choose the host, workspace and group by number. A relative workspace is refused and asked again. Without a terminal, missing values give exit 2 and no prompt.
+- **Config edit, each against a fixture `tidepool.conf` with comments and continuation lines:**
+  - The output differs from the input by exactly the added line.
+  - A group whose section has no `match` gets one.
+  - Nothing is written when the start fails, when an earlier group would claim the path, or when the group already matches it.
+  - The file is replaced atomically.
+  - Afterwards `tidepool list` puts the session in the chosen group.
+- The iTerm2 script's new function is tested like the refresh: its decision logic is a pure function tested without the `iterm2` module, for these cases:
+  - exit file `0`: close and refresh;
+  - non-zero: leave open;
+  - missing or unreadable exit file: leave open and say so.
+- **Mac checks** in `docs/MAC-CHECKS.md`:
+  - start on a remote host and on the local host;
+  - answer an approval prompt over `ssh -t`;
+  - a workspace that does not exist (exit 1);
+  - a refused workspace such as `$HOME` (exit 6);
+  - the key binding: a tab opens, closes on success, and the new session's tab appears in its group.
+
