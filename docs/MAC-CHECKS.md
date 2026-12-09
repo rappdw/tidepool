@@ -553,8 +553,9 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 3. Cmd-click a path with a line number, such as `README.md:5`.
 4. Do the same in a tab for a session on this Mac.
 5. Cmd-click a plain word.
+6. Cmd-click a URL, such as `https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh`, including one in backticks.
 
-**Expect:** (2) A VS Code window connected to the host over Remote-SSH, with that file open. (3) The file opens at line 5. (4) The file opens in a local VS Code window. (5) Nothing happens.
+**Expect:** (2) A VS Code window connected to the host over Remote-SSH, with that file open. (3) The file opens at line 5. (4) The file opens in a local VS Code window. (5) Nothing happens. (6) The URL opens in your default browser, not VS Code.
 
 **If not:** Run `tidepool open --print -- HOST WORKSPACE PATH` with the tab's host, workspace and the clicked path, and report its output. Report whether a plain Cmd-click did nothing but Cmd-Option-click worked (tmux taking the click), and whether a path with a space or in backticks broke.
 
