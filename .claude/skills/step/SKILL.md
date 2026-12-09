@@ -19,7 +19,8 @@ itself.
 ## Rules that hold for the whole run
 
 - **One repository.** Work out `REPO` as the `owner/name` of `origin`
-  (`git remote get-url origin`) and pass `-R "$REPO"` to every `gh` command. Never
+  (`git remote get-url origin`) and pass `-R "$REPO"` to every `gh` command
+  (`gh repo view` has no `-R`: give it `"$REPO"` as its argument). Never
   push to, or open a pull request against, any other repository.
 - **`main` is never touched.** Nothing is pushed to it and nothing is merged into
   it. Promoting `build` to `main` is the operator's act.
@@ -43,7 +44,7 @@ itself.
 2. `git fetch origin`. Check out `build`. If `origin` has no `build` branch yet,
    stop and tell the operator to push it. If it has one, fast-forward the local
    branch to it; if that is not a fast-forward, stop and ask.
-3. `gh auth status` succeeds and `gh repo view -R "$REPO"` works. If not, stop and
+3. `gh auth status` succeeds and `gh repo view "$REPO"` works. If not, stop and
    tell the operator what to set up.
 4. `make check` passes on `build`. If it does not, stop: the loop does not start on
    a red baseline. Report the failing tests.
