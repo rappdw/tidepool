@@ -88,6 +88,19 @@ class CliTest(unittest.TestCase):
             self.assertTrue(p["Command"].startswith("/usr/bin/env "), p["Command"])
             self.assertIn(" /opt/t/tidepool attach ", p["Command"])
 
+    def test_tidepool_path_wins_over_path(self):
+        # A refresh from the key: PATH has gained a launcher's folders, and
+        # TIDEPOOL_PATH holds the PATH recorded by the terminal run.
+        profiles, state = self.fh.root / "dp", self.fh.root / "st"
+        env = self.fh.env(TZ="UTC")
+        recorded = env["PATH"]
+        env = dict(env, PATH="/shim/bin" + os.pathsep + recorded, TIDEPOOL_PATH=recorded)
+        r = run_tidepool(
+            ["iterm", "--config", self.cfg, "--profiles-dir", str(profiles),
+             "--state-dir", str(state), "--tidepool-command", "/opt/t/tidepool"], env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.layout(state)["path"], recorded)
+
     def test_relative_dirs_made_absolute(self):
         cwd = self.fh.root / "work"
         cwd.mkdir()
