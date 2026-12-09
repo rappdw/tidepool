@@ -315,8 +315,15 @@ class ConfigTest(Case):
     def test_no_config_not_created(self):
         r = self.ok(self.run_install())
         self.assertFalse((self.home / ".sandy").exists())
-        self.assertIn("tidepool: next: put your hosts in %s (see the README)\n"
+        self.assertIn("tidepool: next: put your hosts in %s (how: "
+                      "https://github.com/rappdw/tidepool/blob/main/README.md"
+                      "#configure)\n"
                       % (self.home / ".sandy" / "tidepool.conf"), r.stdout)
+
+    def test_no_config_link_follows_ref(self):
+        r = self.ok(self.run_install(local=False, TIDEPOOL_REF="build"))
+        self.assertIn("(how: https://github.com/rappdw/tidepool/blob/build/"
+                      "README.md#configure)\n", r.stdout)
 
     def test_existing_config_untouched(self):
         conf = self.home / ".sandy" / "tidepool.conf"
@@ -341,7 +348,7 @@ class ConfigTest(Case):
 
     def test_empty_sandy_home_is_unset(self):
         r = self.ok(self.run_install(SANDY_HOME=""))
-        self.assertIn("put your hosts in %s (see" %
+        self.assertIn("put your hosts in %s (how:" %
                       (self.home / ".sandy" / "tidepool.conf"), r.stdout)
 
 

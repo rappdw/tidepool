@@ -321,7 +321,7 @@ main() {
   if [ -e "$_conf" ]; then
     say "config: $_conf exists; left as it is"
   else
-    say "next: put your hosts in $_conf (see the README)"
+    say "next: put your hosts in $_conf (how: $BASE/blob/$REF/README.md#configure)"
   fi
   say "next: run tidepool iterm once, so the iTerm2 profiles and the refresh key use this command"
   return 0
