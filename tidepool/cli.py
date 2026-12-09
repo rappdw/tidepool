@@ -35,7 +35,8 @@ from tidepool.listing import exit_status, format_started, render_list
 from tidepool.listing import printable
 from tidepool.merge import build_document, dumps_document
 from tidepool.openfile import (
-    code_argv, find_code, parse_clicked, parse_url, resolve, url_argv,
+    code_argv, document_argv, find_code, is_document, parse_clicked, parse_url,
+    resolve, url_argv,
 )
 from tidepool.utctime import parse_utc
 
@@ -352,6 +353,8 @@ def _open(args: argparse.Namespace) -> int:
         print(f"tidepool: open: {printable(target.path)}: no such file",
               file=sys.stderr)
         return 1
+    if host.local and is_document(target.path):
+        return _run_or_print(document_argv(target.path), args.print_only)
     code = find_code(os.environ)
     if code is None:
         print(

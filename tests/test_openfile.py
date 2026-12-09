@@ -10,6 +10,8 @@ from tidepool.openfile import (
     CODE_FALLBACKS,
     Target,
     code_argv,
+    document_argv,
+    is_document,
     find_code,
     OPEN_COMMAND,
     parse_clicked,
@@ -113,6 +115,23 @@ class CodeTest(unittest.TestCase):
         self.assertIsNone(find_code({}, which=lambda n, path: None, exists=lambda p: False))
 
 
+class DocumentTest(unittest.TestCase):
+    def test_office_and_pdf_are_documents(self):
+        for p in ("/w/a.docx", "/w/b.PPTX", "/w/c.xlsx", "/w/d.xls", "/w/e.pdf",
+                  "/w/f.doc", "/w/g.key", "/w/h.Numbers"):
+            with self.subTest(p=p):
+                self.assertTrue(is_document(p))
+
+    def test_text_and_code_are_not(self):
+        for p in ("/w/a.md", "/w/b.txt", "/w/c.py", "/w/d.csv", "/w/Makefile",
+                  "/w/docx", "/w/.pdf.d/x.json"):
+            with self.subTest(p=p):
+                self.assertFalse(is_document(p))
+
+    def test_document_argv(self):
+        self.assertEqual(document_argv("/w/a b.docx"), [OPEN_COMMAND, "/w/a b.docx"])
+
+
 class CliTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -181,6 +200,25 @@ class CliTest(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout, "/usr/bin/open https://example.com/a.md\n")
         self.assertEqual(self.calls(), [])
+
+    def test_local_document_opens_in_default_app(self):
+        (self.ws / "docs" / "Plan.docx").write_text("x")
+        r = self.run_open("mac", "docs/Plan.docx", "--print", path="/usr/bin:/bin")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "/usr/bin/open %s\n" % (self.ws / "docs" / "Plan.docx"))
+        self.assertEqual(self.calls(), [])
+
+    def test_local_missing_document_not_opened(self):
+        r = self.run_open("mac", "docs/missing.xlsx", "--print")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no such file", r.stderr)
+        self.assertEqual(r.stdout, "")
+
+    def test_remote_document_still_goes_to_code(self):
+        r = self.run_open("host-b", "docs/Deck.pptx")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [["--remote", "ssh-remote+host-b", "-g",
+                                         str(self.ws / "docs" / "Deck.pptx")]])
 
     def test_unknown_host(self):
         r = self.run_open("host-z", "docs/A.md")
