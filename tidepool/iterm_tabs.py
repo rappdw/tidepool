@@ -84,6 +84,10 @@ def load_layout(path):
         and all(isinstance(a, str) and a != "" for a in argv)
     ):
         raise LayoutError("%s: refresh_argv is not a list of strings" % path)
+    if "path" in layout and not (
+        isinstance(layout["path"], str) and layout["path"] != ""
+    ):
+        raise LayoutError("%s: path is not a non-empty string" % path)
     for t in tabs:
         ok = (
             isinstance(t, dict)
@@ -246,21 +250,28 @@ async def main(connection):
     say(summary_line(c))
 
 
-def child_env(environ):
+def child_env(environ, path=None):
+    """The refresh's environment. ``path`` is the PATH the last terminal run
+    recorded: iTerm2's script environment has only the system PATH, with
+    which a local sandy cannot find docker."""
     env = dict(environ)
     env.pop("PYTHONHOME", None)
     env.pop("PYTHONPATH", None)
+    if path:
+        env["PATH"] = path
     return env
 
 
-def read_refresh_argv(path):
-    argv = load_layout(path).get("refresh_argv")
+def read_refresh(path):
+    """(refresh_argv, recorded PATH or None) from the layout."""
+    layout = load_layout(path)
+    argv = layout.get("refresh_argv")
     if argv is None:
         raise LayoutError(
             "%s: has no refresh command; run `tidepool iterm` once in a "
             "terminal first" % path
         )
-    return argv
+    return argv, layout.get("path")
 
 
 async def wait_for_profiles(connection, guids):
@@ -296,7 +307,7 @@ async def refresh(connection, home=None):
             home = os.path.expanduser("~")
         path = default_layout_path(home)
         try:
-            argv = read_refresh_argv(path)
+            argv, run_path = read_refresh(path)
         except LayoutError as e:
             return await _fail(connection, str(e))
         try:
@@ -306,7 +317,7 @@ async def refresh(connection, home=None):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=home,
-                env=child_env(os.environ)
+                env=child_env(os.environ, run_path)
             )
         except OSError as e:
             return await _fail(

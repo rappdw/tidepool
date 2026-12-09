@@ -104,6 +104,34 @@ class ChildTest(Base):
         self.assertEqual(run["stdin"], "")
 
 
+class PathTest(Base):
+    def test_recorded_path_used(self):
+        lay = json.loads(json.dumps(LAYOUT))
+        lay["path"] = os.pathsep.join(["/recorded/bin", os.environ.get("PATH", "/usr/bin")])
+        self.write_layout(layout=lay)
+        self.world.add_window([(G1, None)])
+        result = self.run_refresh(PATH="/usr/bin:/bin")
+        self.assertEqual(result["exit"], 0)
+        self.assertEqual(self.child_runs()[0]["path"], lay["path"])
+
+    def test_no_recorded_path_inherits(self):
+        self.write_layout()
+        self.world.add_window([(G1, None)])
+        inherited = os.environ.get("PATH", "")
+        self.run_refresh()
+        self.assertEqual(self.child_runs()[0]["path"], inherited)
+
+    def test_bad_path_is_a_layout_error(self):
+        for bad in ("", 5, ["/usr/bin"]):
+            with self.subTest(path=bad):
+                lay = json.loads(json.dumps(LAYOUT))
+                lay["path"] = bad
+                self.write_layout(layout=lay)
+                result = self.run_refresh()
+                self.assertFalse(result["applied"])
+                self.assertIn("path is not a non-empty string", result["error"])
+
+
 class RefreshTest(Base):
     def test_exit_1_still_applies(self):
         self.write_layout()

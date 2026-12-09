@@ -74,6 +74,20 @@ class CliTest(unittest.TestCase):
             "--tidepool-command=/opt/t/tidepool"])
         self.assertEqual(list(self.layout(state))[-1], "refresh_argv")
 
+    def test_terminal_path_recorded(self):
+        profiles, state = self.fh.root / "dp", self.fh.root / "st"
+        env = self.fh.env(TZ="UTC")
+        r = run_tidepool(
+            ["iterm", "--config", self.cfg, "--profiles-dir", str(profiles),
+             "--state-dir", str(state), "--tidepool-command", "/opt/t/tidepool"], env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.layout(state)["path"], env["PATH"])
+        doc = json.loads((profiles / "tidepool.json").read_text("utf-8"))
+        self.assertTrue(doc["Profiles"])
+        for p in doc["Profiles"]:
+            self.assertTrue(p["Command"].startswith("/usr/bin/env "), p["Command"])
+            self.assertIn(" /opt/t/tidepool attach ", p["Command"])
+
     def test_relative_dirs_made_absolute(self):
         cwd = self.fh.root / "work"
         cwd.mkdir()

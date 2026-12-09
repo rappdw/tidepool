@@ -16,6 +16,7 @@ record = {
     "cwd": os.getcwd(),
     "pid": os.getpid(),
     "pythonpath": os.environ.get("PYTHONPATH"),
+    "path": os.environ.get("PATH"),
     "pythonhome": os.environ.get("PYTHONHOME"),
     "stdin": sys.stdin.read(),
 }
