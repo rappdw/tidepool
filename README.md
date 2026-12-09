@@ -182,6 +182,18 @@ Each press of the key runs the same `tidepool iterm` command as the last termina
 
 The script opens tabs by profile GUID where your iTerm2 supports it, and by profile name otherwise, in which case a personal profile with the same name could be opened instead. Its summary line (`opened N tab(s) (M by profile name) ...`) appears in the console.
 
+## Open files in VS Code
+
+In a tidepool tab, Cmd-click a path, such as `docs/DESIGN.md` or `tidepool/cli.py:42` in an agent's output, and it opens in VS Code: over Remote-SSH for a remote host (VS Code's Remote-SSH extension, using the same SSH alias), directly for this Mac. A path is taken relative to the session's workspace unless it is absolute; `:LINE` and `:LINE:COLUMN` go to that position. Quotes, backticks, brackets and trailing punctuation around the path are ignored; a click on anything that is not a path does nothing.
+
+This needs VS Code's `code` command (VS Code's command palette: "Shell Command: Install 'code' command in PATH"), then `tidepool iterm` run once in a terminal so the profiles know where it is. To see what a click would do, run the command yourself:
+
+```sh
+tidepool open --print -- host-a /home/user/dev/project docs/DESIGN.md:10
+```
+
+If a Cmd-click does nothing in an attached tab, the session's tmux may be taking the click; hold Option as well (Cmd-Option-click).
+
 ## Attach from a terminal
 
 The profiles run this for you. You can also run it by hand, in a terminal:

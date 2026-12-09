@@ -1,0 +1,162 @@
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tidepool.openfile import (
+    CODE_FALLBACKS,
+    Target,
+    code_argv,
+    find_code,
+    parse_clicked,
+    resolve,
+)
+
+from tests.test_list_cli import run_tidepool
+
+
+class ParseTest(unittest.TestCase):
+    def test_paths_and_positions(self):
+        cases = [
+            ("docs/MAC-CHECKS.md", Target("docs/MAC-CHECKS.md")),
+            ("README.md", Target("README.md")),
+            ("tidepool/iterm.py:42", Target("tidepool/iterm.py", 42)),
+            ("tidepool/iterm.py:42:7", Target("tidepool/iterm.py", 42, 7)),
+            ("`docs/MAC-CHECKS.md`", Target("docs/MAC-CHECKS.md")),
+            ("`docs/MAC-CHECKS.md`,", Target("docs/MAC-CHECKS.md")),
+            ("(tidepool/cli.py:12).", Target("tidepool/cli.py", 12)),
+            ("\"a/b c.txt\"", Target("a/b c.txt")),
+            ("docs/DESIGN.md:", Target("docs/DESIGN.md")),
+            ("/home/user/dev/x/y.py", Target("/home/user/dev/x/y.py")),
+            ("./run", Target("./run")),
+            ("~/notes.md", Target("~/notes.md")),
+            ("f(x).py", Target("f(x).py")),
+        ]
+        for text, want in cases:
+            with self.subTest(text=text):
+                self.assertEqual(parse_clicked(text), want)
+
+    def test_not_paths(self):
+        for text in ("", "the", "`", "...", ".", "..", ":12", "https://example.com/a.md",
+                     "a\x1bb.md", "a\nb.md", "word,"):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_clicked(text))
+
+
+class ResolveTest(unittest.TestCase):
+    def test_relative_joins_workspace(self):
+        t = resolve(Target("docs/A.md", 3), "/home/user/dev/proj", local=False, home="/h")
+        self.assertEqual(t, Target("/home/user/dev/proj/docs/A.md", 3))
+
+    def test_dot_dot_normalised(self):
+        t = resolve(Target("../other/x.py"), "/home/user/dev/proj", local=False, home="/h")
+        self.assertEqual(t.path, "/home/user/dev/other/x.py")
+
+    def test_absolute_kept(self):
+        t = resolve(Target("/etc/hosts.txt"), "/w", local=False, home="/h")
+        self.assertEqual(t.path, "/etc/hosts.txt")
+
+    def test_home_only_local(self):
+        self.assertEqual(resolve(Target("~/n.md"), "/w", local=True, home="/Users/user").path,
+                         "/Users/user/n.md")
+        self.assertIsNone(resolve(Target("~/n.md"), "/w", local=False, home="/Users/user"))
+
+
+class CodeTest(unittest.TestCase):
+    def test_remote_argv(self):
+        self.assertEqual(
+            code_argv("/c/code", Target("/w/a.py", 4, 2), "host-b", local=False),
+            ["/c/code", "--remote", "ssh-remote+host-b", "-g", "/w/a.py:4:2"])
+
+    def test_local_argv(self):
+        self.assertEqual(code_argv("/c/code", Target("/w/a.py"), "mac", local=True),
+                         ["/c/code", "-g", "/w/a.py"])
+
+    def test_find_code_on_path_then_fallbacks(self):
+        self.assertEqual(find_code({"PATH": "/p"}, which=lambda n, path: "/p/code",
+                                   exists=lambda p: False), "/p/code")
+        self.assertEqual(find_code({"PATH": "/p"}, which=lambda n, path: None,
+                                   exists=lambda p: p == CODE_FALLBACKS[-1]),
+                         CODE_FALLBACKS[-1])
+        self.assertIsNone(find_code({}, which=lambda n, path: None, exists=lambda p: False))
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.ws = self.root / "ws"
+        (self.ws / "docs").mkdir(parents=True)
+        (self.ws / "docs" / "A.md").write_text("x")
+        self.cfg = self.root / "t.conf"
+        self.cfg.write_text("[host host-b]\n\n[host mac]\nlocal = yes\n")
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.log = self.root / "code.log"
+        code = self.bin / "code"
+        code.write_text(
+            "#!%s\nimport json, os, sys\n"
+            "open(os.environ['CODE_LOG'], 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            % sys.executable)
+        code.chmod(code.stat().st_mode | stat.S_IXUSR)
+
+    def run_open(self, host, text, *extra, path=None):
+        env = {"PATH": path if path is not None else str(self.bin) + os.pathsep + "/usr/bin:/bin",
+               "HOME": str(self.root), "CODE_LOG": str(self.log)}
+        return run_tidepool(["open", "--config", str(self.cfg)] + list(extra)
+                            + ["--", host, str(self.ws), text], env)
+
+    def calls(self):
+        if not self.log.exists():
+            return []
+        return [json.loads(x) for x in self.log.read_text().splitlines()]
+
+    def test_remote_runs_code_with_remote(self):
+        r = self.run_open("host-b", "`docs/B.md:9`,")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [["--remote", "ssh-remote+host-b", "-g",
+                                         str(self.ws / "docs" / "B.md") + ":9"]])
+
+    def test_local_runs_code_without_remote(self):
+        r = self.run_open("mac", "docs/A.md")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [["-g", str(self.ws / "docs" / "A.md")]])
+
+    def test_local_missing_file_not_opened(self):
+        r = self.run_open("mac", "docs/missing.md")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no such file", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_not_a_path_does_nothing(self):
+        r = self.run_open("host-b", "hello")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is not a path", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_print_only(self):
+        r = self.run_open("host-b", "a b/c.md", "--print")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "%s --remote ssh-remote+host-b -g '%s'\n"
+                         % (self.bin / "code", self.ws / "a b" / "c.md"))
+        self.assertEqual(self.calls(), [])
+
+    def test_unknown_host(self):
+        r = self.run_open("host-z", "docs/A.md")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("no host host-z", r.stderr)
+
+    def test_code_missing(self):
+        if any(os.path.exists(c) for c in CODE_FALLBACKS):
+            self.skipTest("a real VS Code is installed here")
+        r = self.run_open("host-b", "docs/A.md", path="/usr/bin:/bin")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("`code` command was not found", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

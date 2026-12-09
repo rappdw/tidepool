@@ -11,6 +11,10 @@
       "Custom Tab Title": "host-c:alpha",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder '--name=alpha @ host-c' --started-at=2026-12-01T08:00:00Z --attached-clients=0 -- host-c /home/user/dev/alpha",
+      "Semantic History": {
+        "action": "raw command",
+        "text": "/usr/local/bin/tidepool open -- host-c /home/user/dev/alpha \\1"
+      },
       "Use Tab Color": true,
       "Use Tab Color (Light)": true,
       "Use Tab Color (Dark)": true,
@@ -47,6 +51,10 @@
       "Custom Tab Title": "host-d:alpha",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder '--name=alpha @ host-d' --started-at=2026-12-01T08:00:00Z --attached-clients=1 -- host-d /home/user/dev/alpha",
+      "Semantic History": {
+        "action": "raw command",
+        "text": "/usr/local/bin/tidepool open -- host-d /home/user/dev/alpha \\1"
+      },
       "Use Tab Color": true,
       "Use Tab Color (Light)": true,
       "Use Tab Color (Dark)": true,
@@ -83,6 +91,10 @@
       "Custom Tab Title": "host-a:zork",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder --name=zork --started-at=2026-04-20T14:00:00Z --attached-clients=1 -- host-a /Users/user/dev/foo/zork",
+      "Semantic History": {
+        "action": "raw command",
+        "text": "/usr/local/bin/tidepool open -- host-a /Users/user/dev/foo/zork \\1"
+      },
       "Use Tab Color": true,
       "Use Tab Color (Light)": true,
       "Use Tab Color (Dark)": true,
@@ -118,7 +130,11 @@
       "Use Custom Tab Title": true,
       "Custom Tab Title": "host-c:beta",
       "Custom Command": "Yes",
-      "Command": "/usr/local/bin/tidepool attach --placeholder --name=beta --started-at=2026-12-02T10:15:00Z --attached-clients=2 -- host-c /home/user/dev/beta"
+      "Command": "/usr/local/bin/tidepool attach --placeholder --name=beta --started-at=2026-12-02T10:15:00Z --attached-clients=2 -- host-c /home/user/dev/beta",
+      "Semantic History": {
+        "action": "raw command",
+        "text": "/usr/local/bin/tidepool open -- host-c /home/user/dev/beta \\1"
+      }
     }
   ]
 }

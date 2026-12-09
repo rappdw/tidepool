@@ -82,6 +82,28 @@ def attach_argv(
     return argv
 
 
+def open_argv(
+    tidepool_command: Sequence[str],
+    session: Mapping[str, Any],
+    config_path: Optional[str] = None,
+    path: Optional[str] = None,
+) -> List[str]:
+    """``tidepool open`` for this session, less the clicked text (``\\1``)."""
+    argv = ["/usr/bin/env", "PATH=" + path] if path else []
+    argv += list(tidepool_command) + ["open"]
+    if config_path:
+        argv.append("--config=" + config_path)
+    return argv + ["--", session["host"], session["workspace_path"]]
+
+
+def semantic_history(argv: Sequence[str]) -> Dict[str, str]:
+    """iTerm2's Semantic History setting: on Cmd-click, run ``argv`` with the
+    clicked text added. "raw command" runs for any clicked text, without
+    first looking for the file on the Mac, and substitutes it for ``\\1``
+    shell-escaped (iTermSemanticHistoryController.m, openPath:)."""
+    return {"action": "raw command", "text": command_line(argv) + " \\1"}
+
+
 def command_line(argv: Sequence[str]) -> str:
     return interp_escape(" ".join(shlex.quote(a) for a in argv))
 
@@ -188,7 +210,11 @@ def render_iterm(
         for s in members:
             host, sandbox = s["host"], s["sandbox"]
             argv = attach_argv(tidepool_command, s, config_path, path_env)
-            if any(_CONTROL.search(a) for a in argv) or "$$" in command_line(argv):
+            oargv = open_argv(tidepool_command, s, config_path, path_env)
+            if any(
+                _CONTROL.search(a) or "$$" in a or "\\1" in a
+                for a in argv + oargv
+            ):
                 skipped.append(
                     f"{printable(host)}: {printable(sandbox)}: workspace "
                     f"{printable(s['workspace_path'])} cannot be put in an "
@@ -210,6 +236,7 @@ def render_iterm(
                 "Custom Tab Title": interp_escape(title),
                 "Custom Command": "Yes",
                 "Command": command_line(argv),
+                "Semantic History": semantic_history(oargv),
             }
             if path:
                 # Every form of the key: a mode-less colour key alone makes
