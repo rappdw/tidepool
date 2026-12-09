@@ -259,7 +259,9 @@ def _iterm(args: argparse.Namespace) -> int:
                 state_dir=os.path.abspath(args.state_dir) if args.state_dir else None,
                 tidepool_command_text=args.tidepool_command,
             ),
-            path_env=os.environ.get("PATH"),
+            # TIDEPOOL_PATH: set by the iTerm2 script to the recorded PATH, so a
+            # refresh keeps it even if a launcher (pyenv) prepends to PATH.
+            path_env=os.environ.get("TIDEPOOL_PATH") or os.environ.get("PATH"),
         )
         layout_path = os.path.join(state_dir, LAYOUT_FILE)
         profiles_path = os.path.join(profiles_dir, PROFILES_FILE)

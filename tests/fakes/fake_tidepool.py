@@ -17,6 +17,7 @@ record = {
     "pid": os.getpid(),
     "pythonpath": os.environ.get("PYTHONPATH"),
     "path": os.environ.get("PATH"),
+    "tidepool_path": os.environ.get("TIDEPOOL_PATH"),
     "pythonhome": os.environ.get("PYTHONHOME"),
     "stdin": sys.stdin.read(),
 }

@@ -257,8 +257,12 @@ def child_env(environ, path=None):
     env = dict(environ)
     env.pop("PYTHONHOME", None)
     env.pop("PYTHONPATH", None)
+    env.pop("TIDEPOOL_PATH", None)
     if path:
         env["PATH"] = path
+        # What the run records: PATH itself may have gained a launcher's
+        # folders (pyenv's python3 prepends its own) by the time it records.
+        env["TIDEPOOL_PATH"] = path
     return env
 
 

@@ -113,13 +113,15 @@ class PathTest(Base):
         result = self.run_refresh(PATH="/usr/bin:/bin")
         self.assertEqual(result["exit"], 0)
         self.assertEqual(self.child_runs()[0]["path"], lay["path"])
+        self.assertEqual(self.child_runs()[0]["tidepool_path"], lay["path"])
 
     def test_no_recorded_path_inherits(self):
         self.write_layout()
         self.world.add_window([(G1, None)])
         inherited = os.environ.get("PATH", "")
-        self.run_refresh()
+        self.run_refresh(TIDEPOOL_PATH="/stale")
         self.assertEqual(self.child_runs()[0]["path"], inherited)
+        self.assertIsNone(self.child_runs()[0]["tidepool_path"])
 
     def test_bad_path_is_a_layout_error(self):
         for bad in ("", 5, ["/usr/bin"]):
