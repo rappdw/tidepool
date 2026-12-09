@@ -19,7 +19,7 @@ from tidepool.groups import (
     match_group,
 )
 from tidepool.printstate import HostState, PrintStateError, parse_print_state
-from tidepool.utctime import format_utc, normalize_utc
+from tidepool.utctime import format_utc, normalize_sandy_time
 
 DOCUMENT_SCHEMA_VERSION = 1
 
@@ -69,10 +69,10 @@ def _shown(value: str) -> str:
 def _time(
     value: Optional[str], sandbox: str, field: str, warnings: List[str]
 ) -> Optional[str]:
-    out = normalize_utc(value)
+    out = normalize_sandy_time(value)
     if value is not None and out is None:
         warnings.append(
-            f"{sandbox}: {field} {_shown(value)} is not an ISO-8601 time; "
+            f"{sandbox}: {field} {_shown(value)} is not a time tidepool can read; "
             "shown as unknown"
         )
     return out

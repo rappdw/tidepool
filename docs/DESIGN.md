@@ -76,7 +76,7 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 
 **Versioning.** `schema_version` is an integer, `1` here. Adding a field (top level, host entry, session entry, error object) does not change it; removing or renaming a field, or changing a field's type or meaning, raises it. Consumers ignore fields they do not know and refuse, with a message naming both versions, a `schema_version` they were not written for. Throughout, `null` means unknown, as in sandy's output; it never means "no" or a default.
 
-**Times.** Every time is a string `YYYY-MM-DDTHH:MM:SSZ`: UTC, whole seconds (a fraction is dropped, not rounded), with a literal `Z` (D15). Times from sandy are accepted only in the form `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)` and converted to UTC; anything else becomes `null` and the host gets a warning naming the field and value.
+**Times.** Every time is a string `YYYY-MM-DDTHH:MM:SSZ`: UTC, whole seconds (a fraction is dropped, not rounded), with a literal `Z` (D15). Times from sandy are accepted in two forms and converted to UTC: ISO-8601, `YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)`, and Docker's form, `YYYY-MM-DD HH:MM:SS[.fraction] ±HHMM[ ZONE]` (the numeric offset decides the time; the zone abbreviation is ignored). Anything else becomes `null` and the host gets a warning naming the field and value. The Docker form was added on 2026-12-09, by the operator's decision: sandy's spec shows `started_at` as ISO-8601, but sandy emits Docker's form on real hosts (and in its own test fixtures), so every session's start time was showing as unknown. The mismatch is reported as rappdw/sandy#660.
 
 **Top level.**
 

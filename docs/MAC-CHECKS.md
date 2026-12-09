@@ -171,7 +171,7 @@ tidepool list --json | python3 -c 'import json,sys; d=json.load(sys.stdin); [pri
 
 **Expect:** One line per host, `ALIAS ok True [] None`, then the session count you expect.
 
-**If not:** A warning such as `started_at ... is not an ISO-8601 time` is a question for sandy (D2): report it.
+**If not:** A warning such as `started_at ... is not a time tidepool can read` is a question for sandy (D2): report it.
 
 ### H3. Docker on a remote Mac's SSH PATH
 

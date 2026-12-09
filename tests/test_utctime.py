@@ -1,7 +1,9 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from tidepool.utctime import format_utc, normalize_utc, parse_utc
+from tidepool.utctime import (
+    format_utc, normalize_sandy_time, normalize_utc, parse_sandy_time, parse_utc,
+)
 
 ACCEPTED = [
     ("2026-04-20T14:00:00Z", "2026-04-20T14:00:00Z"),
@@ -17,6 +19,42 @@ REJECTED = [
     "0001-01-01T00:00:00+01:00", "٢٠٢٦-04-20T14:00:00Z",
     " 2026-04-20T14:00:00Z", "2026-04-20T14:00:00.Z",
 ]
+
+DOCKER_ACCEPTED = [
+    ("2026-12-06 16:24:46 -0700 MST", "2026-12-06T23:24:46Z"),
+    ("2026-12-07 04:43:56 +0000 UTC", "2026-12-07T04:43:56Z"),
+    ("2026-01-01 05:00:00 +0530 IST", "2025-12-31T23:30:00Z"),
+    ("2026-04-20 14:00:00.123456789 +0000 UTC", "2026-04-20T14:00:00Z"),
+    ("2026-04-20 14:00:00 -0300 -03", "2026-04-20T17:00:00Z"),
+    ("2026-04-20 14:00:00 +0000", "2026-04-20T14:00:00Z"),
+]
+DOCKER_REJECTED = [
+    "2026-04-20 14:00:00", "2026-04-20 14:00:00 UTC", "2026-04-20 14:00:00 +00:00 UTC",
+    "2026-04-20 14:00:00 +2400 X", "2026-02-30 00:00:00 +0000 UTC",
+    "2026-04-20 14:00:00 +0000 UTC ", "2026-04-20  14:00:00 +0000 UTC",
+    "2026-04-20 14:00:00 +0000 UTC m=+1.0", "0001-01-01 00:00:00 +0100 X",
+]
+
+
+class SandyTimeTest(unittest.TestCase):
+    def test_iso_and_docker_forms_accepted(self):
+        for text, want in ACCEPTED + DOCKER_ACCEPTED:
+            with self.subTest(text=text):
+                self.assertEqual(normalize_sandy_time(text), want)
+
+    def test_other_forms_rejected(self):
+        for text in DOCKER_REJECTED + [r for r in REJECTED if r != "2026-04-20 14:00:00 -0700 PDT"]:
+            with self.subTest(text=text):
+                self.assertIsNone(parse_sandy_time(text))
+                self.assertIsNone(normalize_sandy_time(text))
+
+    def test_parse_utc_stays_iso_only(self):
+        for text, _ in DOCKER_ACCEPTED:
+            with self.subTest(text=text):
+                self.assertIsNone(parse_utc(text))
+
+    def test_none_is_none(self):
+        self.assertIsNone(normalize_sandy_time(None))
 
 
 class UtcTimeTest(unittest.TestCase):
