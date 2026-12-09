@@ -41,6 +41,7 @@ class Config:
     timeout: float
     display_name: str = DEFAULT_DISPLAY
     groups: Tuple[GroupRule, ...] = ()
+    parent_profile: Optional[str] = None
 
     def host(self, alias: str) -> Optional[Host]:
         for h in self.hosts:
@@ -160,8 +161,22 @@ def parse_config(text: str, path: str) -> Config:
     display_name = DEFAULT_DISPLAY
     groups = []
     group_seen = set()
+    parent_profile = None
     for name in p.sections():
         items = p[name]
+        if name == "iterm":
+            for key in items:
+                if key != "parent_profile":
+                    raise ConfigError(path, f"[iterm]: unknown key {key}")
+            if "parent_profile" in items:
+                parent_profile = items["parent_profile"].strip()
+                if not parent_profile or _CONTROL.search(parent_profile):
+                    raise ConfigError(
+                        path,
+                        "[iterm]: parent_profile must be the name of an iTerm2 "
+                        f"profile, not {items['parent_profile']!r}",
+                    )
+            continue
         if name == "tidepool":
             for key in items:
                 if key not in ("timeout", "display_name"):
@@ -247,4 +262,5 @@ def parse_config(text: str, path: str) -> Config:
         timeout=timeout,
         display_name=display_name,
         groups=tuple(groups),
+        parent_profile=parent_profile,
     )
