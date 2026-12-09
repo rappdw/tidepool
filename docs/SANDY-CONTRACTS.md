@@ -12,7 +12,7 @@ Nothing outside this file is stable. In particular, tidepool never reads `~/.san
 
 > **Honest bound, from sandy's spec:** the contract covers only what sandy writes. Bytes a shell writes to the same stdout before sandy runs, such as a login shell's prompt hook emitting a terminal-title escape, are outside it. Over SSH this is the realistic failure: run the command in a way that avoids interactive shell start-up, and treat a parse failure as a per-host error that shows the first bytes received.
 
-**Versioning:** additive fields appear without a version bump, so ignore unknown fields. Removing an emitted field bumps `schema_version`, and that ships first in a release candidate, with an issue opened in each known consumer's repo. **Once `rappdw/tidepool` exists, register it as a known consumer** by opening an issue in `rappdw/sandy` that says what it reads. Check `schema_version` and refuse, with a clear message, any version tidepool wasn't written for; 4 is current.
+**Versioning:** additive fields appear without a version bump, so ignore unknown fields. Removing an emitted field bumps `schema_version`, and that ships first in a release candidate, with an issue opened in each known consumer's repo. **Once `rappdw/tidepool` exists, register it as a known consumer** by opening an issue in `rappdw/sandy` that says what it reads. Done at 0.9.0: rappdw/sandy#662 (2026-12-09); update it when tidepool starts reading anything new. Check `schema_version` and refuse, with a clear message, any version tidepool wasn't written for; 4 is current.
 
 ### Fields tidepool needs
 
