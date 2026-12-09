@@ -97,6 +97,7 @@ class GoldenTest(unittest.TestCase):
         documented = {"Name", "Guid", "Tags", "Badge Text",
                       "Use Custom Tab Title", "Custom Tab Title",
                       "Custom Command", "Command", "Semantic History",
+                      "Dynamic Profile Parent Name",
                       "Use Tab Color", "Use Tab Color (Light)", "Use Tab Color (Dark)",
                       "Tab Color", "Tab Color (Light)", "Tab Color (Dark)"}
         colour = {"Red Component", "Green Component", "Blue Component",
@@ -115,6 +116,15 @@ class GoldenTest(unittest.TestCase):
                                    "Use Tab Color", "Use Tab Color (Light)",
                                    "Use Tab Color (Dark)", "Tab Color",
                                    "Tab Color (Light)", "Tab Color (Dark)"])
+
+    def test_parent_profile_named_on_every_profile(self):
+        d = doc([session(), session(sandbox="s-2", group=("g",))], groups=[("g",)])
+        self.assertTrue(all("Dynamic Profile Parent Name" not in p
+                            for p in render(d).profiles["Profiles"]))
+        profiles = render(d, parent_profile="My Dark").profiles["Profiles"]
+        self.assertEqual([p["Dynamic Profile Parent Name"] for p in profiles],
+                         ["My Dark", "My Dark"])
+        self.assertEqual(list(profiles[0])[9], "Dynamic Profile Parent Name")
 
     def test_ungrouped_has_no_tab_colour(self):
         beta = self.rendered().profiles["Profiles"][-1]

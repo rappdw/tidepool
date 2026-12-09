@@ -66,6 +66,12 @@ match = sandy tidepool
 - `sandy = PATH`: where sandy is on that host (default `~/.local/bin/sandy`, since a non-interactive SSH command may not have it on `PATH`). The path is absolute or starts with `~/`; a path that needs quoting assumes a POSIX-like login shell (sh, bash, zsh) on that host.
 - `timeout`, in `[tidepool]`: seconds to wait for each host (default 10).
 - `display_name`, in `[tidepool]`: `workspace` (default) or `slug`; see below.
+- `parent_profile`, in `[iterm]`: the name of an iTerm2 profile (as listed in Settings > Profiles). tidepool's profiles take their colours, font and everything else they don't set from it, instead of from iTerm2's default profile. Use it when your usual profile is not the default, for example when tidepool tabs come up with a light background while your own terminal is dark:
+
+  ```ini
+  [iterm]
+  parent_profile = My Dark Profile
+  ```
 - `[group PATH]` with `match`: names a group (`sandy`, or nested `sandy/ui`; a parent needs no section of its own). `match` lists patterns separated by white space or continuation lines. A pattern without `/` is matched against the workspace's last path part; one with `/` must start with `/` or `*` and is matched against the whole workspace path. Matching is shell-style (`*`, `?`, `[...]`), case-sensitive, and `*` also matches `/`; write a space inside a pattern as `?` or `[ ]`. The host is not considered, so the same project on two hosts lands in one group. The first matching group in file order wins, so put specific groups before general ones. A session matching no group is ungrouped.
 
 ```ini
@@ -248,6 +254,7 @@ Each host problem is one stderr line that starts with the host alias and a kind.
 - `sandy-failed` (`sandy exited with status N: ...`): sandy exited non-zero; its error output (such as the bash 5 advice on a Mac) is in the message.
 - `Docker is not reachable on this host; its sessions are unknown`: sandy answered but cannot reach Docker, so the host lists no sessions. For a remote Mac, Docker's command may not be on the `PATH` of a non-interactive SSH command; for the local host, start Docker.
 - The iTerm2 alert titled "tidepool refresh failed" gives the reason. Run `tidepool iterm` in a terminal to see the same message.
+- tidepool tabs have a light background (or another font or colours) unlike your usual terminal: tidepool's profiles are built on iTerm2's default profile, the one starred in Settings > Profiles. Make your usual profile the default (Other Actions > Set as Default) and restart iTerm2, or name it as `parent_profile` in `[iterm]` and run `tidepool iterm` again.
 - A host that answers in a terminal but not from the key, or `[sandy] Docker is not installed or not in PATH.` in a tab for this Mac: iTerm2 runs the script and the profiles with its own environment. tidepool gives them the `PATH` of your last terminal `tidepool iterm`, so run that again in a terminal. Your SSH agent is not carried; see checks T13 and T14 in `docs/MAC-CHECKS.md`.
 
 ## Not planned

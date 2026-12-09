@@ -282,6 +282,7 @@ def _iterm(args: argparse.Namespace) -> int:
             # TIDEPOOL_PATH: set by the iTerm2 script to the recorded PATH, so a
             # refresh keeps it even if a launcher (pyenv) prepends to PATH.
             path_env=os.environ.get("TIDEPOOL_PATH") or os.environ.get("PATH"),
+            parent_profile=config.parent_profile,
         )
         layout_path = os.path.join(state_dir, LAYOUT_FILE)
         profiles_path = os.path.join(profiles_dir, PROFILES_FILE)

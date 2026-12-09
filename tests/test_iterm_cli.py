@@ -55,6 +55,14 @@ class Base(unittest.TestCase):
         return {p["Name"]: p["Guid"] for p in self.profile_list()}
 
 
+class ParentProfileTest(Base):
+    def test_config_names_the_parent(self):
+        r = self.run_iterm(self.config(head="[iterm]\nparent_profile = Dark\n"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual({p["Dynamic Profile Parent Name"] for p in self.profile_list()},
+                         {"Dark"})
+
+
 class OutputTest(Base):
     def test_stdout_and_exit_0(self):
         r = self.run_iterm()

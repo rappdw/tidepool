@@ -176,6 +176,7 @@ def render_iterm(
     config_path: Optional[str] = None,
     refresh_argv: Optional[Sequence[str]] = None,
     path_env: Optional[str] = None,
+    parent_profile: Optional[str] = None,
 ) -> Rendered:
     path_env = usable_path(path_env)
     version = document.get("schema_version")
@@ -238,6 +239,10 @@ def render_iterm(
                 "Command": command_line(argv),
                 "Semantic History": semantic_history(oargv),
             }
+            if parent_profile:
+                # Everything not set here comes from this profile instead of
+                # iTerm2's default profile (Dynamic Profiles documentation).
+                profile["Dynamic Profile Parent Name"] = parent_profile
             if path:
                 # Every form of the key: a mode-less colour key alone makes
                 # iTerm2 turn off the parent's separate light/dark colours

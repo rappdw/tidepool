@@ -31,6 +31,12 @@ class GroupConfigTest(unittest.TestCase):
         for v in ("slug", "workspace"):
             self.assertEqual(cfg("[tidepool]\ndisplay_name = %s\n" % v).display_name, v)
 
+    def test_parent_profile(self):
+        self.assertIsNone(parse_config("[host h]\n", "x").parent_profile)
+        self.assertIsNone(cfg("[iterm]\n").parent_profile)
+        self.assertEqual(cfg("[iterm]\nparent_profile =  My Dark \n").parent_profile,
+                         "My Dark")
+
     def test_group_order_is_file_order(self):
         c = cfg("[group b]\nmatch = x\n[group a]\nmatch = y\n")
         self.assertEqual([g.path for g in c.groups], [("b",), ("a",)])
@@ -68,6 +74,12 @@ class GroupConfigTest(unittest.TestCase):
             ("[tidepool]\ndisplay_name = a b\n",
              "[tidepool]: display_name must be workspace or slug, not 'a b'"),
             ("[tidepool]\nfoo = 1\n", "[tidepool]: unknown key foo"),
+            ("[iterm]\nparent = Dark\n", "[iterm]: unknown key parent"),
+            ("[iterm]\nparent_profile =\n",
+             "[iterm]: parent_profile must be the name of an iTerm2 profile, not ''"),
+            ("[iterm]\nparent_profile = a\x01b\n",
+             "[iterm]: parent_profile must be the name of an iTerm2 profile, "
+             "not 'a\\x01b'"),
             ("[group a b]\n", "unknown section [group a b]"),
         ]
         for text, problem in cases:
