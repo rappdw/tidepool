@@ -34,7 +34,9 @@ from tidepool.iterm_files import (
 from tidepool.listing import exit_status, format_started, render_list
 from tidepool.listing import printable
 from tidepool.merge import build_document, dumps_document
-from tidepool.openfile import code_argv, find_code, parse_clicked, resolve
+from tidepool.openfile import (
+    code_argv, find_code, parse_clicked, parse_url, resolve, url_argv,
+)
 from tidepool.utctime import parse_utc
 
 
@@ -120,18 +122,19 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("workspace", metavar="WORKSPACE", help="absolute workspace path")
     o = sub.add_parser(
         "open",
-        help="open a path clicked in a session's tab in VS Code "
-        "(run by iTerm2's Semantic History)",
+        help="open a path clicked in a session's tab in VS Code, or a URL in "
+        "the browser (run by iTerm2's Semantic History)",
     )
     add_config_option(o)
     o.add_argument(
         "--print", action="store_true", dest="print_only",
-        help="print the VS Code command instead of running it",
+        help="print the command instead of running it",
     )
     o.add_argument("host", metavar="HOST", help="host alias from the config file")
     o.add_argument("workspace", metavar="WORKSPACE", help="absolute workspace path")
-    o.add_argument("text", metavar="TEXT", help="the clicked text: a path, "
-                   "relative to WORKSPACE or absolute, optionally :LINE[:COLUMN]")
+    o.add_argument("text", metavar="TEXT", help="the clicked text: an http(s) "
+                   "URL, or a path relative to WORKSPACE or absolute, optionally "
+                   ":LINE[:COLUMN]")
     return parser
 
 
@@ -333,6 +336,9 @@ def _open(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    url = parse_url(args.text)
+    if url is not None:
+        return _run_or_print(url_argv(url), args.print_only)
     target = parse_clicked(args.text)
     if target is not None:
         target = resolve(target, args.workspace, local=host.local,
@@ -354,14 +360,18 @@ def _open(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
-    argv = code_argv(code, target, host.alias, local=host.local)
-    if args.print_only:
+    return _run_or_print(code_argv(code, target, host.alias, local=host.local),
+                         args.print_only)
+
+
+def _run_or_print(argv: Sequence[str], print_only: bool) -> int:
+    if print_only:
         print(" ".join(shlex.quote(a) for a in argv))
         return 0
     try:
-        return subprocess.run(argv, stdin=subprocess.DEVNULL).returncode
+        return subprocess.run(list(argv), stdin=subprocess.DEVNULL).returncode
     except OSError as e:
-        print(f"tidepool: open: cannot run {printable(code)}: {e.strerror or e}",
+        print(f"tidepool: open: cannot run {printable(argv[0])}: {e.strerror or e}",
               file=sys.stderr)
         return 1
 

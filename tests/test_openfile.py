@@ -11,8 +11,11 @@ from tidepool.openfile import (
     Target,
     code_argv,
     find_code,
+    OPEN_COMMAND,
     parse_clicked,
+    parse_url,
     resolve,
+    url_argv,
 )
 
 from tests.test_list_cli import run_tidepool
@@ -44,6 +47,32 @@ class ParseTest(unittest.TestCase):
                      "a\x1bb.md", "a\nb.md", "word,"):
             with self.subTest(text=text):
                 self.assertIsNone(parse_clicked(text))
+
+
+class UrlTest(unittest.TestCase):
+    def test_urls(self):
+        u = "https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh"
+        for text, want in [
+            (u, u),
+            ("`%s`," % u, u),
+            ("(%s)." % u, u),
+            ("<http://example.com/a?b=1&c=2#x>", "http://example.com/a?b=1&c=2#x"),
+            ("HTTPS://EXAMPLE.COM", "HTTPS://EXAMPLE.COM"),
+            ("https://en.wikipedia.org/wiki/Foo_(bar)", "https://en.wikipedia.org/wiki/Foo_(bar)"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(parse_url(text), want)
+
+    def test_not_urls(self):
+        for text in ("docs/MAC-CHECKS.md", "ftp://example.com/x", "https://",
+                     "https://a b", "https://a\x1bb", "see https://x.y"):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_url(text))
+
+    def test_url_argv(self):
+        self.assertEqual(url_argv("https://example.com/"),
+                         [OPEN_COMMAND, "https://example.com/"])
+        self.assertEqual(OPEN_COMMAND, "/usr/bin/open")
 
 
 class ResolveTest(unittest.TestCase):
@@ -143,6 +172,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "%s --remote ssh-remote+host-b -g '%s'\n"
                          % (self.bin / "code", self.ws / "a b" / "c.md"))
+        self.assertEqual(self.calls(), [])
+
+    def test_url_goes_to_browser_not_code(self):
+        for host in ("host-b", "mac"):
+            with self.subTest(host=host):
+                r = self.run_open(host, "`https://example.com/a.md`,", "--print")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stdout, "/usr/bin/open https://example.com/a.md\n")
         self.assertEqual(self.calls(), [])
 
     def test_unknown_host(self):

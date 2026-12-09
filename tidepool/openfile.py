@@ -2,7 +2,9 @@
 
 iTerm2's Semantic History, set to "raw command" in each tidepool profile,
 runs ``tidepool open -- HOST WORKSPACE TEXT`` with the text that was
-Cmd-clicked. The text is whatever iTerm2 took as the clicked word, so it is
+Cmd-clicked. That runs before iTerm2's own URL handling, so an http(s) URL
+arrives here too and is opened in the default browser. The text is whatever
+iTerm2 took as the clicked word, so it is
 cleaned up here: surrounding quotes, backticks and brackets and trailing
 punctuation go, and a ``:LINE`` or ``:LINE:COLUMN`` suffix is kept for
 ``code -g``. A relative path is taken relative to the workspace, which is
@@ -31,6 +33,11 @@ CODE_FALLBACKS = (
     "/opt/homebrew/bin/code",
     "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
 )
+
+
+# macOS's opener: a URL goes to the default browser.
+OPEN_COMMAND = "/usr/bin/open"
+_URL = re.compile(r"https?://[^\s]+", re.I)
 
 
 @dataclass(frozen=True)
@@ -62,6 +69,18 @@ def _strip(text: str) -> str:
             text = text[:-1]
         text = text.rstrip(_TRAILING)
     return text
+
+
+def parse_url(text: str) -> Optional[str]:
+    """The http(s) URL in Cmd-clicked text, or None if it is not one."""
+    if _CONTROL.search(text):
+        return None
+    text = _strip(text)
+    return text if _URL.fullmatch(text) else None
+
+
+def url_argv(url: str) -> List[str]:
+    return [OPEN_COMMAND, url]
 
 
 def parse_clicked(text: str) -> Optional[Target]:
