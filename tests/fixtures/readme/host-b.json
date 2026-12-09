@@ -1,0 +1,42 @@
+{
+  "schema_version": 4,
+  "host_id": "host-b",
+  "host_id_source": "hostname",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "sandy-1a2b3c4d",
+      "workspace_path": "/home/user/dev/sandy",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-08T09:00:00Z"
+    },
+    {
+      "name": "scratch-9a8b7c6d",
+      "workspace_path": "/home/user/scratch",
+      "workspace_exists": true,
+      "agents": null,
+      "last_used_at": "2026-12-08T09:00:00Z"
+    }
+  ],
+  "running_containers": [
+    {
+      "name": "sandy-sandy-1a2b3c4d",
+      "sandbox": "sandy-1a2b3c4d",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T16:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-scratch-9a8b7c6d",
+      "sandbox": "scratch-9a8b7c6d",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T11:45:00Z",
+      "updated_at": null
+    }
+  ]
+}
