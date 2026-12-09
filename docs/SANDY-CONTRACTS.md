@@ -35,7 +35,7 @@ Per `running_containers[]` entry:
 | `sandbox` | Join key to `sandboxes[].name`. |
 | `daemon` | `true` for an attachable `sandy --start` session; `false` for a foreground or foreign container, which cannot be attached. |
 | `attached_clients` | tmux's attached-client count for daemon sessions; `null` for non-daemon. `0` is a real value. |
-| `started_at` | ISO-8601, UTC. |
+| `started_at` | ISO-8601, UTC, in the spec's example. **Observed (2026-12-09):** sandy emits Docker's form instead, such as `2026-12-06 16:24:46 -0700 MST` in the host's own zone, and its own test fixture expects that form. tidepool reads both (DESIGN 3.1, "Times"); the mismatch is reported as rappdw/sandy#660. |
 | `updated_at` | Set when `sandy --update-sessions` restarted the session for an image update; `null` otherwise. |
 
 Throughout sandy's machine output, **`null` means unknown**, never "not applicable". Show it as unknown.

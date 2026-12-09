@@ -291,22 +291,38 @@ class TimesTest(unittest.TestCase):
         self.assertEqual(beta["updated_at"], "2026-12-03T04:00:00Z")
         self.assertEqual(doc["hosts"][0]["warnings"], [])
 
+    def test_docker_time_form_accepted(self):
+        # Sandy has been seen to emit started_at in Docker's form (operator
+        # decision 2026-12-09: read it, converted to UTC, without a warning).
+        for given, want in [
+            ("2026-12-01 08:00:00 +0000 UTC", "2026-12-01T08:00:00Z"),
+            ("2026-12-06 16:24:46 -0700 MST", "2026-12-06T23:24:46Z"),
+        ]:
+            with self.subTest(given=given):
+                def fn(d):
+                    self.container(d, "alpha-1111aaaa")["started_at"] = given
+                doc = self.mutated(fn)
+                s = [x for x in doc["sessions"] if x["sandbox"] == "alpha-1111aaaa"][0]
+                self.assertEqual(s["started_at"], want)
+                self.assertEqual(doc["hosts"][0]["warnings"], [])
+
     def test_unparseable_time_is_null_with_warning(self):
         def fn(d):
-            self.container(d, "alpha-1111aaaa")["started_at"] = "2026-12-01 08:00:00 +0000 UTC"
+            self.container(d, "alpha-1111aaaa")["started_at"] = "2026-12-01 08:00:00"
         doc = self.mutated(fn)
-        self.assertIsNone(doc["sessions"][0]["started_at"])
+        s = [x for x in doc["sessions"] if x["sandbox"] == "alpha-1111aaaa"][0]
+        self.assertIsNone(s["started_at"])
         self.assertEqual(len(doc["sessions"]), 2)
         self.assertEqual(doc["hosts"][0]["warnings"], [
-            'alpha-1111aaaa: started_at "2026-12-01 08:00:00 +0000 UTC" '
-            "is not an ISO-8601 time; shown as unknown"])
+            'alpha-1111aaaa: started_at "2026-12-01 08:00:00" '
+            "is not a time tidepool can read; shown as unknown"])
 
     def test_long_bad_time_is_bounded_in_warning(self):
         bad = "x" * 200
         def fn(d):
             self.container(d, "alpha-1111aaaa")["started_at"] = bad
         w = self.mutated(fn)["hosts"][0]["warnings"]
-        self.assertEqual(w, ['alpha-1111aaaa: started_at "%s..." is not an ISO-8601 time; '
+        self.assertEqual(w, ['alpha-1111aaaa: started_at "%s..." is not a time tidepool can read; '
                              "shown as unknown" % ("x" * 64)])
 
     def test_unattachable_times_normalised(self):
@@ -321,8 +337,8 @@ class TimesTest(unittest.TestCase):
         self.container(d, "orphan-5555eeee")["updated_at"] = "yesterday"
         doc = build([from_doc("h", d)])
         self.assertEqual(doc["hosts"][0]["warnings"],
-                         ['orphan-5555eeee: updated_at "yesterday" is not an ISO-8601 '
-                          "time; shown as unknown"])
+                         ['orphan-5555eeee: updated_at "yesterday" is not a time '
+                          "tidepool can read; shown as unknown"])
 
     def test_null_time_has_no_warning(self):
         doc = build([res("host-c", "light-two-sessions.json")])
