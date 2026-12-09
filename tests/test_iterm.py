@@ -96,7 +96,7 @@ class GoldenTest(unittest.TestCase):
         # Custom Command, Command).
         documented = {"Name", "Guid", "Tags", "Badge Text",
                       "Use Custom Tab Title", "Custom Tab Title",
-                      "Custom Command", "Command",
+                      "Custom Command", "Command", "Semantic History",
                       "Use Tab Color", "Use Tab Color (Light)", "Use Tab Color (Dark)",
                       "Tab Color", "Tab Color (Light)", "Tab Color (Dark)"}
         colour = {"Red Component", "Green Component", "Blue Component",
@@ -111,7 +111,7 @@ class GoldenTest(unittest.TestCase):
         p = self.rendered().profiles["Profiles"][0]
         self.assertEqual(list(p), ["Name", "Guid", "Tags", "Badge Text",
                                    "Use Custom Tab Title", "Custom Tab Title",
-                                   "Custom Command", "Command",
+                                   "Custom Command", "Command", "Semantic History",
                                    "Use Tab Color", "Use Tab Color (Light)",
                                    "Use Tab Color (Dark)", "Tab Color",
                                    "Tab Color (Light)", "Tab Color (Dark)"])
@@ -282,6 +282,28 @@ class ProfileTest(unittest.TestCase):
                 self.assertNotIn("PATH=", r.profiles["Profiles"][0]["Command"])
                 self.assertNotIn("path", r.layout)
                 self.assertEqual(r.skipped, [])
+
+    def test_semantic_history_runs_tidepool_open(self):
+        # Keys from iTerm2's iTermSemanticHistoryPrefsController.m (action,
+        # text; "raw command"), read 2026-12-09.
+        d = doc([session(host="host-b", path="/home/user/dev/my proj")])
+        p = render(d, path_env="/opt/bin:/usr/bin",
+                   config_path="/c/t.conf").profiles["Profiles"][0]
+        self.assertEqual(p["Semantic History"], {
+            "action": "raw command",
+            "text": "/usr/bin/env PATH=/opt/bin:/usr/bin /usr/local/bin/tidepool open "
+                    "--config=/c/t.conf -- host-b '/home/user/dev/my proj' \\1"})
+
+    def test_semantic_history_without_path(self):
+        p = render(doc([session()])).profiles["Profiles"][0]
+        self.assertEqual(p["Semantic History"]["text"],
+                         "/usr/local/bin/tidepool open -- host-a /home/user/dev/s \\1")
+
+    def test_workspace_with_backslash_one_skipped(self):
+        # iTerm2 would substitute the clicked text into it.
+        r = render(doc([session(path="/home/user/a\\1b")]))
+        self.assertEqual(r.profiles["Profiles"], [])
+        self.assertEqual(len(r.skipped), 1)
 
     def test_tab_colour_in_every_mode(self):
         # A mode-less colour key alone makes iTerm2 turn off a parent's

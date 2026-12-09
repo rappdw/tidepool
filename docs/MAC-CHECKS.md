@@ -542,20 +542,21 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 ## File windows
 
-### F1. Open a file from a remote session in VS Code
+### F1. Open a file from a session in VS Code
 
 **Source:** D23
 
 **Run:**
 
-1. Run `command -v code`. If it prints nothing, install VS Code's shell command from its command palette ("Shell Command: Install 'code' command in PATH").
-2. (a) In a tidepool tab attached to a remote session run `ls -d "$PWD"/README.md` (any file with an extension) and Cmd-click the printed path. Record what happens.
-3. (b) Settings > Profiles > `+`: a new profile named `file-window test`. In Advanced > Semantic History choose *Always run command...* with `/usr/local/bin/code --remote ssh-remote+ALIAS \1` (use the path from step 1 instead of `/usr/local/bin/code`). Open a tab with this profile, run `tidepool attach -- ALIAS WORKSPACE`, print the path as in (a) and Cmd-click it. Delete the test profile afterwards.
-4. (c) Optional: in a session on the Mac itself, with a default profile's settings, Cmd-click the same kind of path.
+1. Run `command -v code`. If it prints nothing, install VS Code's shell command from its command palette ("Shell Command: Install 'code' command in PATH"), then run `tidepool iterm` in a terminal and reopen the tidepool window with the refresh key.
+2. In a tidepool tab attached to a session on a remote host, make a relative path appear (for example ask the agent to name a file, or run `ls docs/*.md`) and Cmd-click it.
+3. Cmd-click a path with a line number, such as `README.md:5`.
+4. Do the same in a tab for a session on this Mac.
+5. Cmd-click a plain word.
 
-**Expect:** (a) Nothing happens: the profile's default Semantic History action, *Open with default app*, finds no such file on the Mac, because the path exists only on the remote host. (b) A VS Code window connected to `ALIAS` with that file open. (c) The file opens with its default app.
+**Expect:** (2) A VS Code window connected to the host over Remote-SSH, with that file open. (3) The file opens at line 5. (4) The file opens in a local VS Code window. (5) Nothing happens.
 
-**If not:** Record whether (b) opened; if not, what happened: nothing, a wrong path, tmux took the click (mouse reporting), or a path with a space broke. Report it: it decides D23.
+**If not:** Run `tidepool open --print -- HOST WORKSPACE PATH` with the tab's host, workspace and the clicked path, and report its output. Report whether a plain Cmd-click did nothing but Cmd-Option-click worked (tmux taking the click), and whether a path with a space or in backticks broke.
 
 ## Results
 

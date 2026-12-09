@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import shlex
+import subprocess
 import sys
 from datetime import datetime, timezone
 from typing import Optional, Sequence
@@ -32,6 +34,7 @@ from tidepool.iterm_files import (
 from tidepool.listing import exit_status, format_started, render_list
 from tidepool.listing import printable
 from tidepool.merge import build_document, dumps_document
+from tidepool.openfile import code_argv, find_code, parse_clicked, resolve
 from tidepool.utctime import parse_utc
 
 
@@ -115,6 +118,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     a.add_argument("host", metavar="HOST", help="host alias from the config file")
     a.add_argument("workspace", metavar="WORKSPACE", help="absolute workspace path")
+    o = sub.add_parser(
+        "open",
+        help="open a path clicked in a session's tab in VS Code "
+        "(run by iTerm2's Semantic History)",
+    )
+    add_config_option(o)
+    o.add_argument(
+        "--print", action="store_true", dest="print_only",
+        help="print the VS Code command instead of running it",
+    )
+    o.add_argument("host", metavar="HOST", help="host alias from the config file")
+    o.add_argument("workspace", metavar="WORKSPACE", help="absolute workspace path")
+    o.add_argument("text", metavar="TEXT", help="the clicked text: a path, "
+                   "relative to WORKSPACE or absolute, optionally :LINE[:COLUMN]")
     return parser
 
 
@@ -298,6 +315,57 @@ def _iterm(args: argparse.Namespace) -> int:
     return exit_status(doc)
 
 
+def _open(args: argparse.Namespace) -> int:
+    path = config_path(args.config, os.environ)
+    try:
+        config = load_config(path)
+    except ConfigError as e:
+        print(f"tidepool: {e}", file=sys.stderr)
+        return 2
+    host = config.host(args.host)
+    if host is None:
+        print(f"tidepool: {path}: no host {printable(args.host)}", file=sys.stderr)
+        return 2
+    if not args.workspace.startswith("/"):
+        print(
+            "tidepool: open: WORKSPACE must be an absolute path, "
+            f"not {printable(repr(args.workspace))}",
+            file=sys.stderr,
+        )
+        return 2
+    target = parse_clicked(args.text)
+    if target is not None:
+        target = resolve(target, args.workspace, local=host.local,
+                         home=os.path.expanduser("~"))
+    if target is None:
+        print(f"tidepool: open: {printable(repr(args.text))} is not a path "
+              "tidepool can open", file=sys.stderr)
+        return 1
+    if host.local and not os.path.exists(target.path):
+        print(f"tidepool: open: {printable(target.path)}: no such file",
+              file=sys.stderr)
+        return 1
+    code = find_code(os.environ)
+    if code is None:
+        print(
+            "tidepool: open: VS Code's `code` command was not found; install it "
+            "from VS Code's command palette (Shell Command: Install 'code' "
+            "command in PATH), then run `tidepool iterm` in a terminal",
+            file=sys.stderr,
+        )
+        return 1
+    argv = code_argv(code, target, host.alias, local=host.local)
+    if args.print_only:
+        print(" ".join(shlex.quote(a) for a in argv))
+        return 0
+    try:
+        return subprocess.run(argv, stdin=subprocess.DEVNULL).returncode
+    except OSError as e:
+        print(f"tidepool: open: cannot run {printable(code)}: {e.strerror or e}",
+              file=sys.stderr)
+        return 1
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -310,6 +378,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _attach(args, args.attach_parser)
         if args.command == "iterm":
             return _iterm(args)
+        if args.command == "open":
+            return _open(args)
         return _list(args)
     except KeyboardInterrupt:
         print("tidepool: interrupted", file=sys.stderr)

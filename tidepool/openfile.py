@@ -1,0 +1,123 @@
+"""Open a path clicked in a session's tab in VS Code (D8, D23).
+
+iTerm2's Semantic History, set to "raw command" in each tidepool profile,
+runs ``tidepool open -- HOST WORKSPACE TEXT`` with the text that was
+Cmd-clicked. The text is whatever iTerm2 took as the clicked word, so it is
+cleaned up here: surrounding quotes, backticks and brackets and trailing
+punctuation go, and a ``:LINE`` or ``:LINE:COLUMN`` suffix is kept for
+``code -g``. A relative path is taken relative to the workspace, which is
+where an agent's paths are relative to (sandy mounts the workspace at the
+same path in the container). Pure, apart from ``find_code``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from dataclasses import dataclass
+from typing import Callable, List, Mapping, Optional
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_POSITION = re.compile(r"^(.*?)(?::([0-9]+))?(?::([0-9]+))?$", re.S)
+_OPENERS = "\"'`([{<"
+_CLOSERS = "\"'`)]}>"
+_TRAILING = ".,;:!?"
+
+# Where VS Code's `code` command is when it is not on PATH: the shell
+# command it installs, Homebrew's, and the one inside the app bundle.
+CODE_FALLBACKS = (
+    "/usr/local/bin/code",
+    "/opt/homebrew/bin/code",
+    "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+)
+
+
+@dataclass(frozen=True)
+class Target:
+    path: str
+    line: Optional[int] = None
+    column: Optional[int] = None
+
+    def goto(self) -> str:
+        """``PATH[:LINE[:COLUMN]]`` for ``code -g``."""
+        out = self.path
+        if self.line is not None:
+            out += f":{self.line}"
+            if self.column is not None:
+                out += f":{self.column}"
+        return out
+
+
+def _strip(text: str) -> str:
+    prev = None
+    while text != prev:
+        prev = text
+        text = text.strip()
+        if len(text) >= 2 and text[0] in _OPENERS and text[-1] == _CLOSERS[_OPENERS.index(text[0])]:
+            text = text[1:-1]
+        elif text and text[0] in _OPENERS and _CLOSERS[_OPENERS.index(text[0])] not in text:
+            text = text[1:]
+        elif text and text[-1] in _CLOSERS and _OPENERS[_CLOSERS.index(text[-1])] not in text:
+            text = text[:-1]
+        text = text.rstrip(_TRAILING)
+    return text
+
+
+def parse_clicked(text: str) -> Optional[Target]:
+    """The path (and position) in Cmd-clicked text, or None if it is not one.
+
+    A path has a ``/`` or a ``.`` in its last part (``docs/A.md``,
+    ``README.md``, ``./x``); a bare word such as ``the`` is not one.
+    """
+    if _CONTROL.search(text):
+        return None
+    text = _strip(text)
+    m = _POSITION.match(text)
+    assert m is not None
+    path, line, column = m.group(1), m.group(2), m.group(3)
+    path = _strip(path)
+    if not path or path in (".", ".."):
+        return None
+    if "/" not in path and "." not in path.lstrip("."):
+        return None
+    if "://" in path:
+        return None
+    return Target(path, int(line) if line else None, int(column) if column else None)
+
+
+def resolve(target: Target, workspace: str, *, local: bool, home: str) -> Optional[Target]:
+    """The target with an absolute, normalised path, or None.
+
+    ``~/`` is expanded only for the local host: a remote host's home is not
+    known here.
+    """
+    path = target.path
+    if path == "~" or path.startswith("~/"):
+        if not local:
+            return None
+        path = home + path[1:]
+    elif not path.startswith("/"):
+        path = os.path.join(workspace, path)
+    return Target(os.path.normpath(path), target.line, target.column)
+
+
+def find_code(
+    environ: Mapping[str, str],
+    which: Callable[..., Optional[str]] = shutil.which,
+    exists: Callable[[str], bool] = os.path.exists,
+) -> Optional[str]:
+    found = which("code", path=environ.get("PATH"))
+    if found:
+        return found
+    for c in CODE_FALLBACKS:
+        if exists(c):
+            return c
+    return None
+
+
+def code_argv(code: str, target: Target, host_alias: str, *, local: bool) -> List[str]:
+    argv = [code]
+    if not local:
+        argv += ["--remote", "ssh-remote+" + host_alias]
+    return argv + ["-g", target.goto()]
