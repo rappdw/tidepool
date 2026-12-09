@@ -9,7 +9,9 @@ cleaned up here: surrounding quotes, backticks and brackets and trailing
 punctuation go, and a ``:LINE`` or ``:LINE:COLUMN`` suffix is kept for
 ``code -g``. A relative path is taken relative to the workspace, which is
 where an agent's paths are relative to (sandy mounts the workspace at the
-same path in the container). Pure, apart from ``find_code``.
+same path in the container). A document on the local host (Word,
+PowerPoint, Excel, PDF and the like, ``DOCUMENT_EXTENSIONS``) opens in the
+Mac's default app for its type instead. Pure, apart from ``find_code``.
 """
 
 from __future__ import annotations
@@ -81,6 +83,30 @@ def parse_url(text: str) -> Optional[str]:
 
 def url_argv(url: str) -> List[str]:
     return [OPEN_COMMAND, url]
+
+
+# Files opened in the Mac's default app for their type (Word, PowerPoint,
+# Excel, Preview, Keynote and so on) rather than in VS Code, by extension,
+# compared without regard to case. Anything else is opened in VS Code.
+DOCUMENT_EXTENSIONS = frozenset({
+    # Word
+    ".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm", ".rtf",
+    # PowerPoint
+    ".ppt", ".pptx", ".pptm", ".pps", ".ppsx", ".pot", ".potx",
+    # Excel
+    ".xls", ".xlsx", ".xlsm", ".xlsb", ".xlt", ".xltx",
+    # iWork, OpenDocument, PDF
+    ".pages", ".numbers", ".key", ".odt", ".ods", ".odp", ".pdf",
+})
+
+
+def is_document(path: str) -> bool:
+    """True when the file at PATH opens in its default app, not VS Code."""
+    return os.path.splitext(path)[1].lower() in DOCUMENT_EXTENSIONS
+
+
+def document_argv(path: str) -> List[str]:
+    return [OPEN_COMMAND, path]
 
 
 def parse_clicked(text: str) -> Optional[Target]:
