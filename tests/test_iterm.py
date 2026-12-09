@@ -253,6 +253,36 @@ class ProfileTest(unittest.TestCase):
         p = render(doc([session(name="a\\b(x)")])).profiles["Profiles"][0]
         self.assertEqual(p["Custom Tab Title"], "host-a:a\\\\b(x)")
 
+    def test_path_carried_into_command(self):
+        # iTerm2 starts a profile's command with only the system PATH, so a
+        # local sandy would not find docker (seen on Dan's Mac, 2026-12-09).
+        r = render(doc([session(name="proj")]), path_env="/opt/bin:/usr/bin")
+        cmd = r.profiles["Profiles"][0]["Command"]
+        self.assertTrue(cmd.startswith(
+            "/usr/bin/env PATH=/opt/bin:/usr/bin /usr/local/bin/tidepool attach "), cmd)
+        self.assertEqual(r.layout["path"], "/opt/bin:/usr/bin")
+
+    def test_path_with_spaces_quoted(self):
+        r = render(doc([session()]), path_env="/a b/bin:/usr/bin")
+        cmd = r.profiles["Profiles"][0]["Command"]
+        self.assertTrue(cmd.startswith("/usr/bin/env 'PATH=/a b/bin:/usr/bin' "), cmd)
+
+    def test_no_path_no_env_prefix(self):
+        for p in (None, ""):
+            r = render(doc([session()]), path_env=p)
+            self.assertTrue(r.profiles["Profiles"][0]["Command"].startswith(
+                "/usr/local/bin/tidepool attach "))
+            self.assertNotIn("path", r.layout)
+
+    def test_unusable_path_dropped_not_session(self):
+        for p in ("/a\x1b/bin", "/a$$b/bin", "/a\n/bin"):
+            with self.subTest(path=p):
+                r = render(doc([session()]), path_env=p)
+                self.assertEqual(len(r.profiles["Profiles"]), 1)
+                self.assertNotIn("PATH=", r.profiles["Profiles"][0]["Command"])
+                self.assertNotIn("path", r.layout)
+                self.assertEqual(r.skipped, [])
+
     def test_tab_colour_in_every_mode(self):
         # A mode-less colour key alone makes iTerm2 turn off a parent's
         # separate light/dark colours (iTermDynamicProfileManager.m).

@@ -513,7 +513,7 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 1. Open the tab of a session running on the Mac itself.
 2. Press Enter at the placeholder.
 
-**Expect:** It attaches. If it prints a sandy or Docker error instead, record it and report it (same cause as T13).
+**Expect:** It attaches. Before the fix of 2026-12-09 this printed `[sandy] Docker is not installed or not in PATH.` and retried; the profile now runs with the `PATH` of your last terminal `tidepool iterm`. If it still fails, run `tidepool iterm` again in a terminal, then reopen the tab, and report the error if it persists.
 
 ### T15. After restarting iTerm2
 

@@ -52,12 +52,23 @@ def tab_title(session: Mapping[str, Any]) -> str:
     return printable(f"{host}:{name}")
 
 
+def usable_path(path: Optional[str]) -> Optional[str]:
+    """``path`` if it can go in a profile's command, else None."""
+    if not path or _CONTROL.search(path) or "$$" in path:
+        return None
+    return path
+
+
 def attach_argv(
     tidepool_command: Sequence[str],
     session: Mapping[str, Any],
     config_path: Optional[str] = None,
+    path: Optional[str] = None,
 ) -> List[str]:
-    argv = list(tidepool_command) + ["attach"]
+    # iTerm2 runs a profile's command with only the system PATH, so a local
+    # sandy would not find docker: carry the PATH `tidepool iterm` ran with.
+    argv = ["/usr/bin/env", "PATH=" + path] if path else []
+    argv += list(tidepool_command) + ["attach"]
     if config_path:
         argv.append("--config=" + config_path)
     argv += ["--placeholder", "--name=" + _name(session)]
@@ -142,7 +153,9 @@ def render_iterm(
     tidepool_command: Sequence[str],
     config_path: Optional[str] = None,
     refresh_argv: Optional[Sequence[str]] = None,
+    path_env: Optional[str] = None,
 ) -> Rendered:
+    path_env = usable_path(path_env)
     version = document.get("schema_version")
     if version != 1 or isinstance(version, bool):
         raise ValueError(
@@ -174,7 +187,7 @@ def render_iterm(
     for path, members in blocks:
         for s in members:
             host, sandbox = s["host"], s["sandbox"]
-            argv = attach_argv(tidepool_command, s, config_path)
+            argv = attach_argv(tidepool_command, s, config_path, path_env)
             if any(_CONTROL.search(a) for a in argv) or "$$" in command_line(argv):
                 skipped.append(
                     f"{printable(host)}: {printable(sandbox)}: workspace "
@@ -233,6 +246,8 @@ def render_iterm(
         ],
         "tabs": tabs,
     }
+    if path_env is not None:
+        layout["path"] = path_env
     if refresh_argv is not None:
         layout["refresh_argv"] = list(refresh_argv)
     return Rendered({"Profiles": profiles}, layout, skipped)
