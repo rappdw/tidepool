@@ -1,0 +1,28 @@
+{
+  "schema_version": 4,
+  "host_id": "mac",
+  "host_id_source": "hostname",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "tidepool-4c5d6e7f",
+      "workspace_path": "/Users/user/dev/tidepool",
+      "workspace_exists": true,
+      "agents": [
+        "claude",
+        "codex"
+      ],
+      "last_used_at": "2026-12-08T09:00:00Z"
+    }
+  ],
+  "running_containers": [
+    {
+      "name": "sandy-tidepool-4c5d6e7f",
+      "sandbox": "tidepool-4c5d6e7f",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:15:00Z",
+      "updated_at": null
+    }
+  ]
+}

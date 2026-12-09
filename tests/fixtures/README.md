@@ -56,3 +56,12 @@ were added (additive; no other line changed).
 | File | Content |
 |---|---|
 | `profiles-grouped.json`, `layout-grouped.json` | Step 06 goldens: `tidepool.iterm.render_iterm` applied to `merge/document-grouped.json` with `tidepool_command=["/usr/local/bin/tidepool"]`, no `--config`, and UTC for the badge time, written with `dumps_json`. Generated once and reviewed by hand against `docs/DESIGN.md` 3.5 (groups `work` then `work/foo`, both `(0, 122, 255)`; `beta` last, no tab colour, tag `tidepool/no group`). Do not regenerate to make a test pass. |
+
+## readme/
+
+| File | Content |
+|---|---|
+| `tidepool.conf` | The README's worked-example config, byte-equal to its one example `ini` block (checked by `tests/test_docs.py`). |
+| `host-a.json`, `host-b.json`, `mac.json` | Minimal schema-4 `--print-state light` documents (only the fields tidepool reads) behind the README's `console` examples. Invented: not derived from sandy's spec and not real output. |
+
+Changing any of these means updating the README's examples (the test compares them byte for byte).
