@@ -6,11 +6,29 @@
       "Tags": [
         "tidepool/work"
       ],
-      "Badge Text": "work\nhost-c, started 2026-12-01 08:00",
+      "Badge Text": "",
+      "Use Custom Tab Title": true,
+      "Custom Tab Title": "host-c:alpha",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder '--name=alpha @ host-c' --started-at=2026-12-01T08:00:00Z --attached-clients=0 -- host-c /home/user/dev/alpha",
       "Use Tab Color": true,
+      "Use Tab Color (Light)": true,
+      "Use Tab Color (Dark)": true,
       "Tab Color": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      },
+      "Tab Color (Light)": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      },
+      "Tab Color (Dark)": {
         "Red Component": 0.0,
         "Green Component": 0.4784,
         "Blue Component": 1.0,
@@ -24,11 +42,29 @@
       "Tags": [
         "tidepool/work"
       ],
-      "Badge Text": "work\nhost-d, started 2026-12-01 08:00\n! 1 attached: opening displaces it",
+      "Badge Text": "",
+      "Use Custom Tab Title": true,
+      "Custom Tab Title": "host-d:alpha",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder '--name=alpha @ host-d' --started-at=2026-12-01T08:00:00Z --attached-clients=1 -- host-d /home/user/dev/alpha",
       "Use Tab Color": true,
+      "Use Tab Color (Light)": true,
+      "Use Tab Color (Dark)": true,
       "Tab Color": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      },
+      "Tab Color (Light)": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      },
+      "Tab Color (Dark)": {
         "Red Component": 0.0,
         "Green Component": 0.4784,
         "Blue Component": 1.0,
@@ -42,11 +78,29 @@
       "Tags": [
         "tidepool/work/foo"
       ],
-      "Badge Text": "work/foo\nhost-a, started 2026-04-20 14:00\n! 1 attached: opening displaces it",
+      "Badge Text": "",
+      "Use Custom Tab Title": true,
+      "Custom Tab Title": "host-a:zork",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder --name=zork --started-at=2026-04-20T14:00:00Z --attached-clients=1 -- host-a /Users/user/dev/foo/zork",
       "Use Tab Color": true,
+      "Use Tab Color (Light)": true,
+      "Use Tab Color (Dark)": true,
       "Tab Color": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      },
+      "Tab Color (Light)": {
+        "Red Component": 0.0,
+        "Green Component": 0.4784,
+        "Blue Component": 1.0,
+        "Alpha Component": 1,
+        "Color Space": "sRGB"
+      },
+      "Tab Color (Dark)": {
         "Red Component": 0.0,
         "Green Component": 0.4784,
         "Blue Component": 1.0,
@@ -60,7 +114,9 @@
       "Tags": [
         "tidepool/no group"
       ],
-      "Badge Text": "no group\nhost-c, started 2026-12-02 10:15\n! 2 attached: opening displaces it",
+      "Badge Text": "",
+      "Use Custom Tab Title": true,
+      "Custom Tab Title": "host-c:beta",
       "Custom Command": "Yes",
       "Command": "/usr/local/bin/tidepool attach --placeholder --name=beta --started-at=2026-12-02T10:15:00Z --attached-clients=2 -- host-c /home/user/dev/beta"
     }

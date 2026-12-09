@@ -373,9 +373,9 @@ tidepool iterm; echo "exit=$?"
 1. Settings > Profiles: select a grouped tidepool profile.
 2. Other Actions > Save Profile as JSON, and save it.
 3. Compare it with `python3 -m json.tool "$HOME/Library/Application Support/iTerm2/DynamicProfiles/tidepool.json"`.
-4. Look at the profile's tab: the badge and the colour.
+4. Look at the profile's tab: its title, its colour, and the terminal's colours.
 
-**Expect:** The saved JSON contains `"Tags"`, `"Badge Text"`, `"Use Tab Color"` and `"Tab Color"` (with `Red Component`, `Green Component`, `Blue Component`, `Alpha Component` and `Color Space`) with tidepool's values, and the tab shows the badge and colour.
+**Expect:** The saved JSON contains `"Tags"`, `"Badge Text"` (empty), `"Use Custom Tab Title"`, `"Custom Tab Title"`, and `"Use Tab Color"` and `"Tab Color"`, each also with ` (Light)` and ` (Dark)` (with `Red Component`, `Green Component`, `Blue Component`, `Alpha Component` and `Color Space`) with tidepool's values. The tab shows `HOST:NAME` as its title and the group's colour, there is no badge, and the terminal has your default profile's colours (dark, in dark mode).
 
 **If not:** If export is not offered for dynamic profiles, record that. Report any key iTerm2 wrote differently.
 
@@ -527,7 +527,7 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 **Expect:** The refresh runs.
 
-### T16. Tab titles (record only)
+### T16. Tab titles
 
 **Source:** Q9
 
@@ -536,9 +536,9 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 1. Look at a tidepool tab's title at the placeholder.
 2. Press Enter, and look at it again once attached.
 
-**Expect:** Record what each title shows. This informs open question 9 in `docs/DESIGN.md`.
+**Expect:** Both show `HOST:NAME`, such as `host-a:project`, for a tab the refresh key opened after this version was installed. The shell and tmux do not change it.
 
-**If not:** Report both titles.
+**If not:** Report both titles, and whether the tab was open before the update (those keep their old title).
 
 ## File windows
 

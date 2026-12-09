@@ -39,7 +39,6 @@ def doc(sessions, groups=(), generated="2026-12-07T12:00:00Z"):
 
 def render(d, **kw):
     kw.setdefault("tidepool_command", CMD)
-    kw.setdefault("tz", UTC)
     return render_iterm(d, **kw)
 
 
@@ -95,25 +94,31 @@ class GoldenTest(unittest.TestCase):
         # Provenance (docs/DESIGN.md 3.5; iTerm2 source ITAddressBookMgr.h and
         # color.py read 2026-12-08; Dynamic Profiles docs for Guid, Name,
         # Custom Command, Command).
-        documented = {"Name", "Guid", "Tags", "Badge Text", "Custom Command",
-                      "Command", "Use Tab Color", "Tab Color"}
+        documented = {"Name", "Guid", "Tags", "Badge Text",
+                      "Use Custom Tab Title", "Custom Tab Title",
+                      "Custom Command", "Command",
+                      "Use Tab Color", "Use Tab Color (Light)", "Use Tab Color (Dark)",
+                      "Tab Color", "Tab Color (Light)", "Tab Color (Dark)"}
         colour = {"Red Component", "Green Component", "Blue Component",
                   "Alpha Component", "Color Space"}
         for p in self.rendered().profiles["Profiles"]:
             self.assertLessEqual(set(p), documented)
-            if "Tab Color" in p:
-                self.assertEqual(set(p["Tab Color"]), colour)
+            for k in ("Tab Color", "Tab Color (Light)", "Tab Color (Dark)"):
+                if k in p:
+                    self.assertEqual(set(p[k]), colour)
 
     def test_key_order(self):
         p = self.rendered().profiles["Profiles"][0]
         self.assertEqual(list(p), ["Name", "Guid", "Tags", "Badge Text",
-                                   "Custom Command", "Command", "Use Tab Color",
-                                   "Tab Color"])
+                                   "Use Custom Tab Title", "Custom Tab Title",
+                                   "Custom Command", "Command",
+                                   "Use Tab Color", "Use Tab Color (Light)",
+                                   "Use Tab Color (Dark)", "Tab Color",
+                                   "Tab Color (Light)", "Tab Color (Dark)"])
 
     def test_ungrouped_has_no_tab_colour(self):
         beta = self.rendered().profiles["Profiles"][-1]
-        self.assertNotIn("Tab Color", beta)
-        self.assertNotIn("Use Tab Color", beta)
+        self.assertFalse([k for k in beta if "Tab Color" in k])
         self.assertEqual(beta["Tags"], ["tidepool/no group"])
 
     def test_bad_schema_refused(self):
@@ -210,26 +215,52 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(render(doc([session()])).profiles["Profiles"][0]["Tags"],
                          ["tidepool/no group"])
 
-    def test_badge_local_time(self):
-        tz = timezone(timedelta(hours=-5))
-        p = render(doc([session()]), tz=tz).profiles["Profiles"][0]
-        self.assertEqual(p["Badge Text"], "no group\nhost-a, started 2026-12-01 03:00")
+    def test_no_badge(self):
+        # An empty badge, not a missing one: a missing key would inherit the
+        # parent profile's badge.
+        for c in (0, 2, None):
+            p = render(doc([session(clients=c)])).profiles["Profiles"][0]
+            self.assertEqual(p["Badge Text"], "")
 
-    def test_badge_unknown_time(self):
+    def test_unknown_time_not_passed(self):
         p = render(doc([session(started=None)])).profiles["Profiles"][0]
-        self.assertIn("host-a, started unknown", p["Badge Text"])
         self.assertNotIn("--started-at", p["Command"])
 
-    def test_attached_marked_in_name_and_badge(self):
+    def test_attached_marked_in_name_not_title(self):
         p = render(doc([session(clients=2, name="proj")])).profiles["Profiles"][0]
         self.assertEqual(p["Name"], "proj (attached)")
-        self.assertTrue(p["Badge Text"].endswith("\n! 2 attached: opening displaces it"))
+        self.assertEqual(p["Custom Tab Title"], "host-a:proj")
 
     def test_zero_and_unknown_not_marked(self):
         for c in (0, None):
             p = render(doc([session(clients=c, name="proj")])).profiles["Profiles"][0]
             self.assertEqual(p["Name"], "proj")
-            self.assertNotIn("attached", p["Badge Text"])
+
+    def test_tab_title_is_host_and_name(self):
+        p = render(doc([session(name="proj")])).profiles["Profiles"][0]
+        self.assertIs(p["Use Custom Tab Title"], True)
+        self.assertEqual(p["Custom Tab Title"], "host-a:proj")
+
+    def test_tab_title_drops_host_suffix(self):
+        for name, want in [("proj @ host-a", "host-a:proj"),
+                           ("proj @ host-a [proj-1234abcd]", "host-a:proj [proj-1234abcd]"),
+                           ("proj @ host-ab", "host-a:proj @ host-ab")]:
+            with self.subTest(name=name):
+                p = render(doc([session(name=name)])).profiles["Profiles"][0]
+                self.assertEqual(p["Custom Tab Title"], want)
+
+    def test_tab_title_escaped(self):
+        p = render(doc([session(name="a\\b(x)")])).profiles["Profiles"][0]
+        self.assertEqual(p["Custom Tab Title"], "host-a:a\\\\b(x)")
+
+    def test_tab_colour_in_every_mode(self):
+        # A mode-less colour key alone makes iTerm2 turn off a parent's
+        # separate light/dark colours (iTermDynamicProfileManager.m).
+        d = doc([session(group=("a",))], groups=[("a",)])
+        p = render(d).profiles["Profiles"][0]
+        for suffix in ("", " (Light)", " (Dark)"):
+            self.assertIs(p["Use Tab Color" + suffix], True)
+            self.assertEqual(p["Tab Color" + suffix], p["Tab Color"])
 
     def test_name_backslash_escaped(self):
         p = render(doc([session(name="a\\b")])).profiles["Profiles"][0]
