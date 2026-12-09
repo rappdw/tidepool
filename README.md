@@ -155,13 +155,13 @@ Press the key. It opens one window with a tab for each session, in tab groups. E
 
 `iterm` asks every host (as `list` does) and writes three files, each atomically:
 
-- `~/Library/Application Support/iTerm2/DynamicProfiles/tidepool.json`: one iTerm2 profile per session. iTerm2 loads it by itself and lists the profiles under Profiles > `tidepool`, one submenu per group, `no group` for the rest. Each profile has a badge (group, host, start time in your local time), a tab colour per group, and runs `tidepool attach --placeholder`, so opening it shows the session's details and attaches only when you press Enter. A session with a client attached is named `... (attached)` and its badge says how many (see [The last attach wins](#the-last-attach-wins)).
+- `~/Library/Application Support/iTerm2/DynamicProfiles/tidepool.json`: one iTerm2 profile per session. iTerm2 loads it by itself and lists the profiles under Profiles > `tidepool`, one submenu per group, `no group` for the rest. Each profile sets the tab title to `HOST:NAME`, gives the tab a colour per group, and runs `tidepool attach --placeholder`, so opening it shows the session's details and attaches only when you press Enter. Everything else (colours, font and so on) comes from your default iTerm2 profile. A session with a client attached is named `... (attached)` (see [The last attach wins](#the-last-attach-wins)).
 - `~/Library/Application Support/tidepool/iterm-layout.json`: the tabs and groups, in order, read by the script.
 - `~/Library/Application Support/tidepool/iterm-document.json`: the last result, read by the next `iterm` run.
 
 Options: `--config PATH`, `--display-name {workspace,slug}`, `--profiles-dir DIR`, `--state-dir DIR` (the defaults are the folders above) and `--tidepool-command CMD` (how a profile runs tidepool; default: the `tidepool` on `PATH`, else this checkout run with the current Python). Exit status is as for `list`: 0, or 1 when a host did not answer (the files are still written), 2 on a configuration or write error.
 
-The profile name is the session's name from `list` (so it follows `display_name`), with ` (attached)` when a client is attached. The tab title is not controlled by tidepool, because the shell and tmux replace it: the group chip, badge and colour identify a session.
+The profile name is the session's name from `list` (so it follows `display_name`), with ` (attached)` when a client is attached. The tab title is the host and that name, such as `host-a:project` (without the ` @ HOST` a name gets when it is on more than one host). It is set when the tab opens, and the shell and tmux cannot replace it; a tab opened before this version keeps its old title until you close it and open it again. You can still rename a tab by hand (Edit Tab Title).
 
 ### What a refresh does
 
@@ -219,7 +219,7 @@ Sandy allows one attached client per session, and the last attach wins. So **ope
 tidepool shows when a client is attached, from the last time it asked:
 
 - `list` marks the session with `!` in CLIENTS and prints the legend under the table.
-- The iTerm2 profile is named `... (attached)` and its badge has a line `! N attached: opening displaces it`.
+- The iTerm2 profile is named `... (attached)`.
 - The placeholder warns before you press Enter.
 
 The count can lag: after a network drop it may still include your own dead client for a while.

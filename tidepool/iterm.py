@@ -11,10 +11,9 @@ import re
 import shlex
 import uuid
 from dataclasses import dataclass
-from datetime import tzinfo
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from tidepool.listing import format_started, printable
+from tidepool.listing import printable
 
 GUID_PREFIX = "tidepool-"
 GUID_NAMESPACE = uuid.UUID("e5b72144-44c6-4314-9d14-97598ec97db8")
@@ -30,6 +29,9 @@ PALETTE = (
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
+TAB_COLOR_SUFFIXES = ("", " (Light)", " (Dark)")
+
+
 def profile_guid(host: str, sandbox: str) -> str:
     return GUID_PREFIX + str(uuid.uuid5(GUID_NAMESPACE, host + "\0" + sandbox))
 
@@ -41,6 +43,13 @@ def interp_escape(text: str) -> str:
 def _name(session: Mapping[str, Any]) -> str:
     name = session.get("display_name")
     return name if isinstance(name, str) else session["sandbox"]
+
+
+def tab_title(session: Mapping[str, Any]) -> str:
+    """``HOST:NAME``: the display name, without the `` @ HOST`` it may carry."""
+    host = session["host"]
+    name = re.sub(" @ " + re.escape(host) + r"(?= \[|$)", "", _name(session), count=1)
+    return printable(f"{host}:{name}")
 
 
 def attach_argv(
@@ -132,7 +141,6 @@ def render_iterm(
     *,
     tidepool_command: Sequence[str],
     config_path: Optional[str] = None,
-    tz: Optional[tzinfo] = None,
     refresh_argv: Optional[Sequence[str]] = None,
 ) -> Rendered:
     version = document.get("schema_version")
@@ -176,21 +184,29 @@ def render_iterm(
                 continue
             clients = s.get("attached_clients") or 0
             name = printable(_name(s)) + (ATTACHED_SUFFIX if clients > 0 else "")
-            lines = ["/".join(path) if path else "no group"]
-            lines.append(f"{host}, started {format_started(s.get('started_at'), tz)}")
-            if clients > 0:
-                lines.append(f"! {clients} attached: opening displaces it")
+            title = tab_title(s)
             profile: Dict[str, Any] = {
                 "Name": interp_escape(name),
                 "Guid": profile_guid(host, sandbox),
                 "Tags": [TAG_ROOT + "/" + "/".join(path)] if path else [UNGROUPED_TAG],
-                "Badge Text": interp_escape("\n".join(printable(x) for x in lines)),
+                # No badge: an empty one overrides any badge the parent has.
+                "Badge Text": "",
+                # Set as the tab's title override when the tab opens, so the
+                # shell and tmux cannot replace it (iTerm2 PseudoTerminal.m).
+                "Use Custom Tab Title": True,
+                "Custom Tab Title": interp_escape(title),
                 "Custom Command": "Yes",
                 "Command": command_line(argv),
             }
             if path:
-                profile["Use Tab Color"] = True
-                profile["Tab Color"] = _tab_color(color(path))
+                # Every form of the key: a mode-less colour key alone makes
+                # iTerm2 turn off the parent's separate light/dark colours
+                # (iTermDynamicProfileManager.m), which shows light colours.
+                rgb = _tab_color(color(path))
+                for suffix in TAB_COLOR_SUFFIXES:
+                    profile["Use Tab Color" + suffix] = True
+                for suffix in TAB_COLOR_SUFFIXES:
+                    profile["Tab Color" + suffix] = dict(rgb)
                 used.add(path)
             profiles.append(profile)
             tabs.append(
