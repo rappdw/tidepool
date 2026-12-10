@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S7 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. Commands use copies under `/tmp` where they need another config.
+**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -658,7 +658,7 @@ cp ~/.sandy/tidepool.conf /tmp/tp.conf
 tidepool start --config /tmp/tp.conf
 ```
 
-Choose a host by number. At the workspace prompt type a relative path such as `dev/x` once, then `/home/YOU/dev/tp-scratch`, then choose a group by number. Afterwards:
+Choose a host by number. At the workspace list type a relative path such as `dev/x` once (or, if the host did not answer, at the path prompt), then `/home/YOU/dev/tp-scratch`, then choose a group by number. Afterwards:
 
 ```sh
 echo $?
@@ -684,6 +684,38 @@ tidepool list --config /tmp/tp.conf
 **Expect:** (3) A tab titled `tidepool: new session` appears in tidepool's window and asks for the host. On success the tab closes by itself; the script console says `tidepool: new session: started; closing its tab and refreshing`, then the refresh lines, and the session's own tab appears in its group. (4) The tab stays open showing sandy's message and the exit-1 line, and the console says `tidepool start exited with status 1; its tab is left open`.
 
 **If not:** Record whether the tab closed by itself on the failure (`Close Sessions On End` not honoured), what the console says, and the iTerm2 version.
+
+### S8. The workspace list in a terminal
+
+**Source:** 12.W1
+
+**Run:**
+
+```sh
+tidepool list
+tidepool start --no-group
+echo $?
+```
+
+Choose `ALIAS` by number. At the list, choose a workspace marked `running`. Then, with the Mac's network off, run `tidepool start --no-group` again and choose `ALIAS`.
+
+**Expect:** `Asking ALIAS for its workspaces...`, then `Workspaces on ALIAS (last used, newest first):`, the host's existing workspaces newest first with times in local time, exactly the sessions `tidepool list` shows for `ALIAS` marked `running`, and `0  another path` last. After the choice: the `already has a running session` line, sandy's output, the `started` line and `0`. With the network off: `could not list the workspaces on ALIAS: ...`, then the path prompt; Ctrl-D leaves with 130.
+
+**If not:** Report the list (paths replaced), which sessions were or were not marked, and the output of `ssh -o BatchMode=yes ALIAS true`.
+
+### S9. The workspace list from the key
+
+**Source:** 12.W2
+
+**Run:**
+
+1. Make sure the scratch workspace from S1 exists on `ALIAS` and is stopped (`sandy --stop --workspace SCRATCH`).
+2. Press the `tidepool_new()` key and choose `ALIAS`.
+3. Choose the scratch workspace by its number, and "none" for the group.
+
+**Expect:** The list appears in the `tidepool: new session` tab, with the scratch workspace not marked `running`. The start succeeds, the tab closes, and the session's own tab appears after the refresh.
+
+**If not:** Report the tab's text and the script console.
 
 ## tidepool groups
 
@@ -806,6 +838,8 @@ At the first question of the last command press Ctrl-D.
 | S5 | |
 | S6 | |
 | S7 | |
+| S8 | |
+| S9 | |
 | G1 | |
 | G2 | |
 | G3 | |
