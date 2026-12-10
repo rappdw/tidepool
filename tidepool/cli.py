@@ -37,8 +37,8 @@ from tidepool.listing import exit_status, format_started, render_list
 from tidepool.listing import printable
 from tidepool.merge import build_document, dumps_document
 from tidepool.openfile import (
-    code_argv, document_argv, find_code, is_document, parse_clicked, parse_url,
-    resolve, url_argv,
+    code_argv, document_argv, find_code, is_document, notify_failure,
+    parse_clicked, parse_url, resolve, url_argv,
 )
 from tidepool.start import (
     GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
@@ -424,24 +424,46 @@ def _iterm(args: argparse.Namespace) -> int:
     return exit_status(doc)
 
 
+class _OpenFailed(Exception):
+    def __init__(self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
 def _open(args: argparse.Namespace) -> int:
+    """Run ``tidepool open``. iTerm2 runs it on a click and shows only that
+    it failed, not stderr, so a failure is also shown as a macOS
+    notification with the reason (3.7)."""
+    try:
+        return _open_clicked(args)
+    except _OpenFailed as e:
+        print(f"tidepool: {e.message}", file=sys.stderr)
+        if not args.print_only and not _stderr_is_tty():
+            notify_failure(e.message, os.environ)
+        return e.status
+
+
+def _stderr_is_tty() -> bool:
+    try:
+        return sys.stderr.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def _open_clicked(args: argparse.Namespace) -> int:
     path = config_path(args.config, os.environ)
     try:
         config = load_config(path)
     except ConfigError as e:
-        print(f"tidepool: {e}", file=sys.stderr)
-        return 2
+        raise _OpenFailed(str(e), 2)
     host = config.host(args.host)
     if host is None:
-        print(f"tidepool: {path}: no host {printable(args.host)}", file=sys.stderr)
-        return 2
+        raise _OpenFailed(f"{path}: no host {printable(args.host)}", 2)
     if not args.workspace.startswith("/"):
-        print(
-            "tidepool: open: WORKSPACE must be an absolute path, "
-            f"not {printable(repr(args.workspace))}",
-            file=sys.stderr,
-        )
-        return 2
+        raise _OpenFailed(
+            "open: WORKSPACE must be an absolute path, "
+            f"not {printable(repr(args.workspace))}", 2)
     url = parse_url(args.text)
     if url is not None:
         return _run_or_print(url_argv(url), args.print_only)
@@ -450,24 +472,18 @@ def _open(args: argparse.Namespace) -> int:
         target = resolve(target, args.workspace, local=host.local,
                          home=os.path.expanduser("~"))
     if target is None:
-        print(f"tidepool: open: {printable(repr(args.text))} is not a path "
-              "tidepool can open", file=sys.stderr)
-        return 1
+        raise _OpenFailed(f"open: {printable(repr(args.text))} is not a path "
+                          "tidepool can open", 1)
     if host.local and not os.path.exists(target.path):
-        print(f"tidepool: open: {printable(target.path)}: no such file",
-              file=sys.stderr)
-        return 1
+        raise _OpenFailed(f"open: {printable(target.path)}: no such file", 1)
     if host.local and is_document(target.path):
         return _run_or_print(document_argv(target.path), args.print_only)
     code = find_code(os.environ)
     if code is None:
-        print(
-            "tidepool: open: VS Code's `code` command was not found; install it "
+        raise _OpenFailed(
+            "open: VS Code's `code` command was not found; install it "
             "from VS Code's command palette (Shell Command: Install 'code' "
-            "command in PATH), then run `tidepool iterm` in a terminal",
-            file=sys.stderr,
-        )
-        return 1
+            "command in PATH), then run `tidepool iterm` in a terminal", 1)
     return _run_or_print(code_argv(code, target, host.alias, local=host.local),
                          args.print_only)
 
@@ -477,11 +493,15 @@ def _run_or_print(argv: Sequence[str], print_only: bool) -> int:
         print(" ".join(shlex.quote(a) for a in argv))
         return 0
     try:
-        return subprocess.run(list(argv), stdin=subprocess.DEVNULL).returncode
+        status = subprocess.run(list(argv), stdin=subprocess.DEVNULL).returncode
     except OSError as e:
-        print(f"tidepool: open: cannot run {printable(argv[0])}: {e.strerror or e}",
-              file=sys.stderr)
-        return 1
+        raise _OpenFailed(
+            f"open: cannot run {printable(argv[0])}: {e.strerror or e}", 1)
+    if status != 0:
+        raise _OpenFailed(
+            f"open: {printable(os.path.basename(argv[0]))} exited with status "
+            f"{status}", status if 0 < status < 256 else 1)
+    return 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
