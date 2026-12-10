@@ -45,7 +45,7 @@ from tidepool.survey import survey as take_survey
 from tidepool.suggest import propose, render_suggest
 from tidepool.start import (
     GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
-    ask_workspace, read_line, rules_line, run_start, workspace_problem,
+    choose_workspace, read_line, rules_line, run_start, workspace_problem,
 )
 from tidepool.utctime import parse_utc
 
@@ -159,7 +159,8 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("host", nargs="?", metavar="HOST",
                     help="host alias from the config file")
     st.add_argument("workspace", nargs="?", metavar="WORKSPACE",
-                    help="absolute workspace path")
+                    help="absolute workspace path (default: ask, with a list of "
+                    "the host's workspaces)")
     gp = sub.add_parser(
         "groups",
         help="propose groups for your workspaces (--suggest) or set them up "
@@ -291,7 +292,8 @@ def _start(args: argparse.Namespace) -> int:
         if host is None:
             host = ask_host(config.hosts, read_line, sys.stdout)
         if workspace is None:
-            workspace = ask_workspace(host, read_line, sys.stdout)
+            workspace = choose_workspace(
+                host, lambda h: gather([h], config.timeout)[0], read_line, sys.stdout)
         if tty and group is None and not args.no_group and config.groups:
             choice = ask_group(config, workspace, read_line, sys.stdout)
     except Cancelled:

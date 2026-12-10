@@ -10,6 +10,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
+from datetime import tzinfo
 from typing import Callable, Mapping, Optional, Sequence, TextIO, Tuple
 
 from tidepool.attach import LAUNCH_FAILED, resolve_executable, run_attempt
@@ -17,7 +18,9 @@ from tidepool.config import Config
 from tidepool.confedit import EARLIER, GLOB, placement_message, plan_placement
 from tidepool.groups import match_group, normalise_path
 from tidepool.hosts import START_SSH_OPTIONS, Host, sandy_argv, start_args
-from tidepool.listing import printable
+from tidepool.listing import format_started, printable
+from tidepool.merge import HostResult
+from tidepool.utctime import normalize_sandy_time
 
 RULES = "rules"
 NONE = "none"
@@ -232,3 +235,109 @@ def run_start(host: Host, workspace: str, *,
     err.write(outcome_message(host, workspace, rc) + "\n")
     err.flush()
     return exit_status(rc)
+
+
+@dataclass(frozen=True)
+class KnownWorkspace:
+    path: str
+    last_used_at: Optional[str]
+    running: Optional[bool]
+
+
+@dataclass(frozen=True)
+class KnownWorkspaces:
+    alias: str
+    workspaces: Tuple[KnownWorkspace, ...]
+    error: Optional[str]
+    docker_reachable: Optional[bool]
+
+
+def known_workspaces(result: HostResult) -> KnownWorkspaces:
+    """The workspaces one host's sandy knows that exist, newest first (5.1, 5.2)."""
+    if result.error is not None:
+        return KnownWorkspaces(result.alias, (), result.error.message, None)
+    state = result.state
+    assert state is not None
+    times = {}  # type: dict
+    for sb in state.sandboxes:
+        if sb.problem is not None or sb.workspace_exists is not True:
+            continue
+        if sb.workspace_path is None or workspace_problem(sb.workspace_path) is not None:
+            continue
+        path = normalise_path(sb.workspace_path)
+        t = normalize_sandy_time(sb.last_used_at)
+        old = times.get(path)
+        if path not in times or old is None or (t is not None and t > old):
+            times[path] = t
+    if state.docker_reachable is False:
+        running = None  # type: Optional[set]
+    else:
+        running = {normalise_path(s.workspace_path) for s in state.sessions}
+    paths = sorted(times)  # ties by path
+    paths.sort(key=lambda p: "" if times[p] is None else times[p], reverse=True)
+    paths.sort(key=lambda p: times[p] is None)
+    items = tuple(KnownWorkspace(p, times[p], None if running is None else p in running)
+                  for p in paths)
+    return KnownWorkspaces(result.alias, items, None, state.docker_reachable)
+
+
+
+def render_workspace_list(known: KnownWorkspaces, tz: Optional[tzinfo] = None) -> str:
+    items = known.workspaces
+    a = printable(known.alias)
+    out = ["Workspaces on %s (last used, newest first):\n" % a]
+    if known.docker_reachable is False:
+        out.append("  (Docker is not reachable on %s, so running sessions are not "
+                   "marked)\n" % a)
+    w = len(str(len(items)))
+    pw = max([len(printable(x.path)) for x in items] or [0])
+    for i, x in enumerate(items, 1):
+        out.append(("  %s  %s  %s  %s" % (
+            str(i).rjust(w), printable(x.path).ljust(pw),
+            format_started(x.last_used_at, tz).ljust(16),
+            "running" if x.running is True else "")).rstrip() + "\n")
+    out.append("  " + "0".rjust(w) + "  another path\n")
+    return "".join(out)
+
+
+def choose_workspace(host: Host, fetch: Callable[[Host], HostResult],
+                     readline: Callable[[], Optional[str]], out: TextIO,
+                     tz: Optional[tzinfo] = None) -> str:
+    a = printable(host.alias)
+    out.write("Asking %s for its workspaces...\n" % a)
+    out.flush()
+    known = known_workspaces(fetch(host))
+    if known.error is not None:
+        out.write("  could not list the workspaces on %s: %s\n"
+                  % (a, printable(known.error)))
+        return ask_workspace(host, readline, out)
+    if not known.workspaces:
+        out.write("  sandy knows no existing workspace on %s\n" % a)
+        return ask_workspace(host, readline, out)
+    items = known.workspaces
+    n = len(items)
+    out.write(render_workspace_list(known, tz))
+    chosen = None  # type: Optional[KnownWorkspace]
+    while True:
+        answer = _ask(out, "Workspace [0-%d, or a path]: " % n, readline)
+        if answer.isascii() and answer.isdigit():
+            k = int(answer)
+            if k == 0:
+                return ask_workspace(host, readline, out)
+            if 1 <= k <= n:
+                chosen = items[k - 1]
+                break
+        elif answer != "":
+            problem = workspace_problem(answer)
+            if problem is not None:
+                out.write("  %s\n" % problem)
+                continue
+            path = normalise_path(answer)
+            chosen = next((x for x in items if x.path == path),
+                          KnownWorkspace(path, None, None))
+            break
+        out.write("  type a number from 0 to %d, or an absolute path\n" % n)
+    if chosen.running is True:
+        out.write("  %s already has a running session on %s; starting it again "
+                  "leaves it as it is\n" % (printable(chosen.path), a))
+    return chosen.path

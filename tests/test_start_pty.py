@@ -49,7 +49,8 @@ class PromptTest(Base):
         self.assertIn("  1  by the match rules (default): no group\n", out)
         run.send(b"4\n")
         self.assertEqual(run.wait(), 0, run.output())
-        (rec,) = [r for r in self.fh.log() if r["role"] == "ssh"]
+        (rec,) = [r for r in self.fh.log()
+                  if r["role"] == "ssh" and "--start" in r["argv"][-1]]
         self.assertEqual(rec["alias"], "host-b")
         self.assertEqual(rec["argv"][-1], "~/.local/bin/sandy --start --workspace " + WS)
         self.assertEqual(self.conf.read_text(),
@@ -82,7 +83,8 @@ class PromptTest(Base):
         run.send(b"2\n")
         self.assertEqual(run.wait(), 0)
         self.assertEqual(run.output().count("Workspace on host-a (absolute path): "), 2)
-        (rec,) = [r for r in self.fh.log() if r["role"] == "ssh"]
+        (rec,) = [r for r in self.fh.log()
+                  if r["role"] == "ssh" and "--start" in r["argv"][-1]]
         self.assertTrue(rec["argv"][-1].endswith(" " + WS))
 
     def test_earlier_group_asked_again(self):

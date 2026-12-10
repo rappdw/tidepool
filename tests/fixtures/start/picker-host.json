@@ -1,0 +1,192 @@
+{
+ "schema_version": 4,
+ "host_id": "host-a",
+ "host_id_source": "hostname",
+ "docker_reachable": true,
+ "sandboxes": [
+  {
+   "name": "alpha-5a5a0001",
+   "path": "/home/user/.sandy/sandboxes/alpha-5a5a0001",
+   "workspace_path": "/home/user/dev/alpha",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-05T09:00:00Z"
+  },
+  {
+   "name": "beta-5a5a0003",
+   "path": "/home/user/.sandy/sandboxes/beta-5a5a0003",
+   "workspace_path": "/home/user/dev/beta",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-06T07:30:00.5Z"
+  },
+  {
+   "name": "beta-5a5a0002",
+   "path": "/home/user/.sandy/sandboxes/beta-5a5a0002",
+   "workspace_path": "/home/user/dev/beta/",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-01T08:00:00Z"
+  },
+  {
+   "name": "gamma-5a5a0004",
+   "path": "/home/user/.sandy/sandboxes/gamma-5a5a0004",
+   "workspace_path": "/home/user/dev/gamma",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-05 10:00:00 -0700 MST"
+  },
+  {
+   "name": "delta-5a5a0005",
+   "path": "/home/user/.sandy/sandboxes/delta-5a5a0005",
+   "workspace_path": "/home/user/dev/delta",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-05T09:00:00Z"
+  },
+  {
+   "name": "eps-5a5a0006",
+   "path": "/home/user/.sandy/sandboxes/eps-5a5a0006",
+   "workspace_path": "/home/user/dev/eps",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": null
+  },
+  {
+   "name": "zeta-5a5a0007",
+   "path": "/home/user/.sandy/sandboxes/zeta-5a5a0007",
+   "workspace_path": "/home/user/dev/zeta",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "last week"
+  },
+  {
+   "name": "gone-5a5a0008",
+   "path": "/home/user/.sandy/sandboxes/gone-5a5a0008",
+   "workspace_path": "/home/user/dev/gone",
+   "workspace_exists": false,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-07T00:00:00Z"
+  },
+  {
+   "name": "legacy-5a5a0009",
+   "path": "/home/user/.sandy/sandboxes/legacy-5a5a0009",
+   "workspace_path": null,
+   "workspace_exists": null,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": null
+  },
+  {
+   "name": "dots-5a5a000a",
+   "path": "/home/user/.sandy/sandboxes/dots-5a5a000a",
+   "workspace_path": "/home/user/dev/../etc/x",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-07T00:00:00Z"
+  },
+  {
+   "name": "bell-5a5a000b",
+   "path": "/home/user/.sandy/sandboxes/bell-5a5a000b",
+   "workspace_path": "/home/user/dev/be\u0007ll",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-07T00:00:00Z"
+  },
+  {
+   "name": "rel-5a5a000c",
+   "path": "/home/user/.sandy/sandboxes/rel-5a5a000c",
+   "workspace_path": "dev/relative",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-07T00:00:00Z"
+  },
+  {
+   "name": "bad-5a5a000d",
+   "path": "/home/user/.sandy/sandboxes/bad-5a5a000d",
+   "workspace_path": "/home/user/dev/bad",
+   "workspace_exists": "yes",
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-07T00:00:00Z"
+  },
+  {
+   "name": "nul-5a5a000e",
+   "path": "/home/user/.sandy/sandboxes/nul-5a5a000e",
+   "workspace_path": "/home/user/dev/nul",
+   "workspace_exists": null,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": "2026-12-07T00:00:00Z"
+  },
+  {
+   "name": "num-5a5a000f",
+   "path": "/home/user/.sandy/sandboxes/num-5a5a000f",
+   "workspace_path": "/home/user/dev/num",
+   "workspace_exists": true,
+   "agents": [
+    "claude"
+   ],
+   "last_used_at": 12345
+  }
+ ],
+ "running_containers": [
+  {
+   "name": "sandy-beta-5a5a0002",
+   "sandbox": "beta-5a5a0002",
+   "daemon": true,
+   "attached_clients": 0,
+   "started_at": "2026-12-07T08:00:00Z",
+   "updated_at": null
+  },
+  {
+   "name": "sandy-alpha-5a5a0001",
+   "sandbox": "alpha-5a5a0001",
+   "daemon": true,
+   "attached_clients": 1,
+   "started_at": "2026-12-07T08:00:00Z",
+   "updated_at": null
+  },
+  {
+   "name": "sandy-gamma-5a5a0004",
+   "sandbox": "gamma-5a5a0004",
+   "daemon": false,
+   "attached_clients": null,
+   "started_at": "2026-12-07T08:00:00Z",
+   "updated_at": null
+  },
+  {
+   "name": "sandy-gone-5a5a0008",
+   "sandbox": "gone-5a5a0008",
+   "daemon": true,
+   "attached_clients": 0,
+   "started_at": "2026-12-07T08:00:00Z",
+   "updated_at": null
+  }
+ ]
+}

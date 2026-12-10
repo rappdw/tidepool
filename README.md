@@ -288,10 +288,20 @@ tidepool start --no-group -- mac /Users/user/dev/scratch
 The usage is `tidepool start [--config PATH] [--group GROUP | --no-group] [--] [HOST [WORKSPACE]]`. Anything you do not give, tidepool asks for on the terminal, in this order:
 
 1. **The host**, from a numbered list of the hosts in your config file (answer with the number or the alias).
-2. **The workspace**, an absolute path on that host. A relative path, or one with a `.` or `..` part, is refused and asked again. tidepool does not check that the folder exists; sandy does (see below).
+2. **The workspace.** tidepool asks that host's sandy (the same `--print-state light` as `list`) and shows the workspaces it knows there, the most recently used first, with the time each was last used. Workspaces with a session running now are marked `running`. Answer with a number. Choosing a running one is allowed: sandy leaves that session as it is. `0` asks for another path. You can also type an absolute path straight away. A relative path, or one with a `.` or `..` part, is refused and asked again. If the host does not answer in time (or needs a password: the question runs with ssh's `BatchMode`), or knows no workspace, tidepool says so and asks for the path. tidepool does not check that a typed folder exists; sandy does (see below).
 3. **The group**, from a numbered list: 1 is "by the match rules" (the default; the list shows the group they give for this workspace), 2 is "none", and then each group in your config. It is asked only when you have groups in your config and gave neither `--group` nor `--no-group`.
 
-Without a terminal tidepool asks nothing: a missing host or workspace is an error (exit 2), and a missing group choice means "by the match rules". Ctrl-D at a prompt (or Ctrl-C) cancels with nothing started (exit 130). Put a lone double dash before `HOST` and `WORKSPACE`, as in `tidepool start -- HOST WORKSPACE`, so neither can be read as an option.
+```text
+Asking host-a for its workspaces...
+Workspaces on host-a (last used, newest first):
+  1  /home/user/dev/tidepool   2026-12-04 10:00  running
+  2  /home/user/dev/forge/web  2026-12-03 10:00
+  3  /home/user/dev/notes      unknown
+  0  another path
+Workspace [0-3, or a path]: 
+```
+
+Without a terminal tidepool asks nothing (the host is not asked for its workspaces either): a missing host or workspace is an error (exit 2), and a missing group choice means "by the match rules". Ctrl-D at a prompt (or Ctrl-C) cancels with nothing started (exit 130). Put a lone double dash before `HOST` and `WORKSPACE`, as in `tidepool start -- HOST WORKSPACE`, so neither can be read as an option.
 
 tidepool then runs `sandy --start --workspace WORKSPACE` on the host: over `ssh -t` for a remote host, or directly for a `local = yes` host. **sandy's own output and questions appear in your terminal as they are**: a first start may build an image for several minutes and may ask you to approve a Dockerfile or other workspace settings; answer there. tidepool prints one line before it starts and one after, and exits with sandy's status.
 
@@ -318,7 +328,7 @@ A workspace folder that does not exist is refused by sandy (exit 1); tidepool ne
 
 If the group already matches the path, the file is not changed. Placing a session in a group is a write to your config file. The only other writer is `tidepool groups --assist` (see "Set up groups"), which also keeps `tidepool.conf.bak` beside it.
 
-**In iTerm2**, the key bound to `tidepool_new()` opens a tab in the tidepool window that runs `tidepool start` and asks the same questions. Run `tidepool iterm` once after updating (it records the start command in the tab layout) and copy the script again, as in step 3 above. When the start succeeds, the tab closes by itself and a refresh gives the new session its own tab, in its group. When it fails, the tab stays open with the output so you can read it, and the script console says why.
+**In iTerm2**, the key bound to `tidepool_new()` opens a tab in the tidepool window that runs `tidepool start` and asks the same questions, including the workspace list. Run `tidepool iterm` once after updating (it records the start command in the tab layout) and copy the script again, as in step 3 above. When the start succeeds, the tab closes by itself and a refresh gives the new session its own tab, in its group. When it fails, the tab stays open with the output so you can read it, and the script console says why.
 
 ## The last attach wins
 

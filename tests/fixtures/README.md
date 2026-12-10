@@ -77,6 +77,7 @@ Placeholders only. The goldens were written by hand from the rule in
 | `tidepool.conf` | Comments, blank lines, a continuation line, a comment inside a value's run, a group without `match`. |
 | `sandy.expected` | The file after adding `/home/user/dev/tidepool` to `[group sandy]`: one line after the last continuation line. |
 | `research.expected` | The file after adding `/home/user/dev/notes` to `[group research]`, which had no `match`: `match = ...` directly after the header. |
+| `picker-host.json` | Step 12, invented, placeholders only. One host's `--print-state light` with the workspace-list edge cases (a duplicate path with a trailing slash, the Docker time form, a tie, null and unreadable times, a non-daemon container, and sandboxes that must not be offered). Expected result in `steps/12-workspace-picker.md` 5.6. |
 
 ## groups/
 
