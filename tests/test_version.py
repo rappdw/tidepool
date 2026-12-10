@@ -17,7 +17,7 @@ class VersionTest(unittest.TestCase):
 
     def test_version_option(self):
         r = self.run_version()
-        self.assertEqual(r.stdout, "tidepool 0.9.0\n")
+        self.assertEqual(r.stdout, "tidepool 0.10.0\n")
         self.assertEqual(r.stderr, "")
         self.assertEqual(r.returncode, 0)
 
