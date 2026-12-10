@@ -10,8 +10,10 @@ punctuation go, and a ``:LINE`` or ``:LINE:COLUMN`` suffix is kept for
 ``code -g``. A relative path is taken relative to the workspace, which is
 where an agent's paths are relative to (sandy mounts the workspace at the
 same path in the container). A document on the local host (Word,
-PowerPoint, Excel, PDF and the like, ``DOCUMENT_EXTENSIONS``) opens in the
-Mac's default app for its type instead. Pure, apart from ``find_code``.
+PowerPoint, Excel, PDF, HTML and the like, ``DOCUMENT_EXTENSIONS``) opens
+in the Mac's default app for its type instead: an HTML page in the browser.
+A failure is also shown as a macOS notification (``notify_argv``), since
+iTerm2 does not show the command's stderr. Pure, apart from ``find_code`` and ``notify_failure``.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional
 
@@ -97,6 +100,8 @@ DOCUMENT_EXTENSIONS = frozenset({
     ".xls", ".xlsx", ".xlsm", ".xlsb", ".xlt", ".xltx",
     # iWork, OpenDocument, PDF
     ".pages", ".numbers", ".key", ".odt", ".ods", ".odp", ".pdf",
+    # Web pages, which open in the browser
+    ".html", ".htm",
 })
 
 
@@ -166,3 +171,46 @@ def code_argv(code: str, target: Target, host_alias: str, *, local: bool) -> Lis
     if not local:
         argv += ["--remote", "ssh-remote+" + host_alias]
     return argv + ["-g", target.goto()]
+
+
+# macOS's AppleScript runner, found on PATH, for the failure notification.
+OSASCRIPT = "osascript"
+NOTIFY_TITLE = "tidepool open failed"
+_NOTIFY_LIMIT = 240
+
+
+def notify_argv(osascript: str, message: str) -> List[str]:
+    """The command that shows MESSAGE as a macOS notification. The message
+    is passed as an argument to the script, not written into it, so no
+    quoting can break it; control characters become spaces and a long
+    message is cut short."""
+    text = _CONTROL.sub(" ", message)
+    if len(text) > _NOTIFY_LIMIT:
+        text = text[: _NOTIFY_LIMIT - 3] + "..."
+    return [
+        osascript,
+        "-e", "on run argv",
+        "-e", 'display notification (item 1 of argv) with title "%s"' % NOTIFY_TITLE,
+        "-e", "end run",
+        text,
+    ]
+
+
+def notify_failure(
+    message: str,
+    environ: Mapping[str, str],
+    which: Callable[..., Optional[str]] = shutil.which,
+    run: Optional[Callable[..., object]] = None,
+) -> bool:
+    """Show MESSAGE as a notification, if ``osascript`` is on PATH (a Mac).
+    Best effort: any failure is ignored. True if it was run."""
+    osascript = which(OSASCRIPT, path=environ.get("PATH", ""))
+    if osascript is None:
+        return False
+    runner = run if run is not None else subprocess.run
+    try:
+        runner(notify_argv(osascript, message), stdin=subprocess.DEVNULL,
+               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True

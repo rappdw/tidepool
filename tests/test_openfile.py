@@ -11,6 +11,8 @@ from tidepool.openfile import (
     Target,
     code_argv,
     document_argv,
+    notify_argv,
+    notify_failure,
     is_document,
     find_code,
     OPEN_COMMAND,
@@ -118,18 +120,56 @@ class CodeTest(unittest.TestCase):
 class DocumentTest(unittest.TestCase):
     def test_office_and_pdf_are_documents(self):
         for p in ("/w/a.docx", "/w/b.PPTX", "/w/c.xlsx", "/w/d.xls", "/w/e.pdf",
-                  "/w/f.doc", "/w/g.key", "/w/h.Numbers"):
+                  "/w/f.doc", "/w/g.key", "/w/h.Numbers", "/w/i.html", "/w/j.HTM"):
             with self.subTest(p=p):
                 self.assertTrue(is_document(p))
 
     def test_text_and_code_are_not(self):
         for p in ("/w/a.md", "/w/b.txt", "/w/c.py", "/w/d.csv", "/w/Makefile",
-                  "/w/docx", "/w/.pdf.d/x.json"):
+                  "/w/docx", "/w/.pdf.d/x.json", "/w/k.xhtml", "/w/l.css", "/w/m.js"):
             with self.subTest(p=p):
                 self.assertFalse(is_document(p))
 
     def test_document_argv(self):
         self.assertEqual(document_argv("/w/a b.docx"), [OPEN_COMMAND, "/w/a b.docx"])
+
+
+class NotifyTest(unittest.TestCase):
+    def test_message_is_an_argument_not_script(self):
+        msg = 'open: /w/a "b" \'c\' \\ d: no such file'
+        argv = notify_argv("/usr/bin/osascript", msg)
+        self.assertEqual(argv[0], "/usr/bin/osascript")
+        self.assertEqual(argv[-1], msg)
+        script = " ".join(argv[1:-1])
+        self.assertNotIn("/w/a", script)
+        self.assertIn("item 1 of argv", script)
+
+    def test_control_characters_and_length(self):
+        argv = notify_argv("osascript", "a\nb\x1b[31mc")
+        self.assertEqual(argv[-1], "a b [31mc")
+        long = notify_argv("osascript", "x" * 1000)[-1]
+        self.assertEqual(len(long), 240)
+        self.assertTrue(long.endswith("..."))
+
+    def test_no_osascript_is_quiet(self):
+        ran = []
+        shown = notify_failure("m", {"PATH": "/nowhere"}, which=lambda n, path: None,
+                               run=lambda *a, **k: ran.append(a))
+        self.assertFalse(shown)
+        self.assertEqual(ran, [])
+
+    def test_runner_failure_is_ignored(self):
+        def boom(*a, **k):
+            raise OSError("no")
+        self.assertFalse(notify_failure("m", {"PATH": "/x"}, which=lambda n, path: "/x/osascript",
+                                        run=boom))
+
+    def test_runs_found_osascript(self):
+        ran = []
+        shown = notify_failure("m", {"PATH": "/x"}, which=lambda n, path: "/x/osascript",
+                               run=lambda argv, **k: ran.append(argv))
+        self.assertTrue(shown)
+        self.assertEqual(ran, [notify_argv("/x/osascript", "m")])
 
 
 class CliTest(unittest.TestCase):
@@ -149,12 +189,28 @@ class CliTest(unittest.TestCase):
         code.write_text(
             "#!%s\nimport json, os, sys\n"
             "open(os.environ['CODE_LOG'], 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            "sys.exit(int(os.environ.get('CODE_EXIT', '0')))\n"
             % sys.executable)
         code.chmod(code.stat().st_mode | stat.S_IXUSR)
+        # A fake osascript, alone in its own folder so a test can have it
+        # without the fake code.
+        self.nbin = self.root / "nbin"
+        self.nbin.mkdir()
+        self.nlog = self.root / "notify.log"
+        osa = self.nbin / "osascript"
+        osa.write_text(
+            "#!%s\nimport json, os, sys\n"
+            "open(os.environ['NOTIFY_LOG'], 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+            % sys.executable)
+        osa.chmod(osa.stat().st_mode | stat.S_IXUSR)
 
-    def run_open(self, host, text, *extra, path=None):
-        env = {"PATH": path if path is not None else str(self.bin) + os.pathsep + "/usr/bin:/bin",
-               "HOME": str(self.root), "CODE_LOG": str(self.log)}
+    def run_open(self, host, text, *extra, path=None, code_exit=0):
+        if path is None:
+            path = os.pathsep.join([str(self.bin), str(self.nbin), "/usr/bin:/bin"])
+        else:
+            path = str(self.nbin) + os.pathsep + path
+        env = {"PATH": path, "HOME": str(self.root), "CODE_LOG": str(self.log),
+               "NOTIFY_LOG": str(self.nlog), "CODE_EXIT": str(code_exit)}
         return run_tidepool(["open", "--config", str(self.cfg)] + list(extra)
                             + ["--", host, str(self.ws), text], env)
 
@@ -162,6 +218,50 @@ class CliTest(unittest.TestCase):
         if not self.log.exists():
             return []
         return [json.loads(x) for x in self.log.read_text().splitlines()]
+
+    def notified(self):
+        """The message of each notification shown."""
+        if not self.nlog.exists():
+            return []
+        return [json.loads(x)[-1] for x in self.nlog.read_text().splitlines()]
+
+    def test_failure_is_notified(self):
+        r = self.run_open("mac", "docs/missing.md")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no such file", r.stderr)
+        missing = str(self.ws / "docs" / "missing.md")
+        self.assertEqual(self.notified(), ["open: %s: no such file" % missing])
+        self.assertEqual(self.calls(), [])
+
+    def test_unknown_host_is_notified(self):
+        r = self.run_open("host-z", "docs/A.md")
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(len(self.notified()), 1)
+        self.assertIn("no host host-z", self.notified()[0])
+
+    def test_code_failure_is_notified_with_its_status(self):
+        r = self.run_open("host-b", "docs/A.md", code_exit=3)
+        self.assertEqual(r.returncode, 3)
+        self.assertEqual(self.notified(), ["open: code exited with status 3"])
+
+    def test_success_is_not_notified(self):
+        r = self.run_open("host-b", "docs/A.md")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.notified(), [])
+
+    def test_print_is_not_notified(self):
+        r = self.run_open("mac", "docs/missing.md", "--print")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no such file", r.stderr)
+        self.assertEqual(self.notified(), [])
+
+    def test_code_missing_is_notified(self):
+        if any(os.path.exists(c) for c in CODE_FALLBACKS):
+            self.skipTest("a real VS Code is installed here")
+        r = self.run_open("host-b", "docs/A.md", path="/usr/bin:/bin")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(len(self.notified()), 1)
+        self.assertIn("`code` command was not found", self.notified()[0])
 
     def test_remote_runs_code_with_remote(self):
         r = self.run_open("host-b", "`docs/B.md:9`,")
@@ -207,6 +307,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "/usr/bin/open %s\n" % (self.ws / "docs" / "Plan.docx"))
         self.assertEqual(self.calls(), [])
+
+    def test_local_html_opens_in_browser(self):
+        (self.ws / "forge-options-slides.html").write_text("<p>x</p>")
+        r = self.run_open("mac", "forge-options-slides.html:3", "--print", path="/usr/bin:/bin")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "/usr/bin/open %s\n" % (self.ws / "forge-options-slides.html"))
+        self.assertEqual(self.calls(), [])
+
+    def test_remote_html_still_goes_to_code(self):
+        r = self.run_open("host-b", "site/index.html")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [["--remote", "ssh-remote+host-b", "-g",
+                                         str(self.ws / "site" / "index.html")]])
 
     def test_local_missing_document_not_opened(self):
         r = self.run_open("mac", "docs/missing.xlsx", "--print")
