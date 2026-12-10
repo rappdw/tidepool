@@ -26,6 +26,8 @@ PALETTE = (
     (255, 45, 85), (90, 200, 250), (255, 204, 0), (88, 86, 214),
 )
 
+UNGROUPED_COLOR = (142, 142, 147)     # neutral grey; not in PALETTE
+
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -187,6 +189,7 @@ def render_iterm(
     path_env: Optional[str] = None,
     parent_profile: Optional[str] = None,
     start_argv: Optional[Sequence[str]] = None,
+    ungrouped_group: Optional[str] = None,
 ) -> Rendered:
     path_env = usable_path(path_env)
     version = document.get("schema_version")
@@ -273,6 +276,15 @@ def render_iterm(
                     "sandbox": sandbox,
                 }
             )
+    misc_used = False
+    if ungrouped_group is not None:
+        if any("/".join(p) == ungrouped_group for p in order if p in used):
+            raise ValueError(
+                f"ungrouped_group {ungrouped_group!r} is also the name of a group")
+        for t in tabs:
+            if t["group"] is None:
+                t["group"] = ungrouped_group
+                misc_used = True
     layout = {
         "layout_version": LAYOUT_VERSION,
         "generated_at": document["generated_at"],
@@ -285,7 +297,11 @@ def render_iterm(
             }
             for p in order
             if p in used
-        ],
+        ] + (
+            [{"name": ungrouped_group, "path": [],
+              "color": dict(zip("rgb", UNGROUPED_COLOR))}]
+            if misc_used else []
+        ),
         "tabs": tabs,
     }
     if path_env is not None:

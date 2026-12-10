@@ -1,0 +1,152 @@
+{
+  "schema_version": 4,
+  "host_id": "host-a",
+  "host_id_source": "hostname",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "sandy-1a1a1a01",
+      "path": "/home/user/.sandy/sandboxes/sandy-1a1a1a01",
+      "workspace_path": "/home/user/dev/sandy",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-01T10:00:00Z"
+    },
+    {
+      "name": "sandy-ui-1a1a1a02",
+      "path": "/home/user/.sandy/sandboxes/sandy-ui-1a1a1a02",
+      "workspace_path": "/home/user/dev/sandy-ui",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-11-20T10:00:00Z"
+    },
+    {
+      "name": "sandy-plugins-1a1a1a03",
+      "path": "/home/user/.sandy/sandboxes/sandy-plugins-1a1a1a03",
+      "workspace_path": "/home/user/dev/sandy-plugins",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-11-01T10:00:00Z"
+    },
+    {
+      "name": "notes-1a1a1a04",
+      "path": "/home/user/.sandy/sandboxes/notes-1a1a1a04",
+      "workspace_path": "/home/user/dev/notes",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": null
+    },
+    {
+      "name": "recipes-1a1a1a05",
+      "path": "/home/user/.sandy/sandboxes/recipes-1a1a1a05",
+      "workspace_path": "/home/user/dev/recipes",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-10-01T10:00:00Z"
+    },
+    {
+      "name": "api-1a1a1a06",
+      "path": "/home/user/.sandy/sandboxes/api-1a1a1a06",
+      "workspace_path": "/home/user/dev/forge/api",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-02T10:00:00Z"
+    },
+    {
+      "name": "web-1a1a1a07",
+      "path": "/home/user/.sandy/sandboxes/web-1a1a1a07",
+      "workspace_path": "/home/user/dev/forge/web",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-03T10:00:00Z"
+    },
+    {
+      "name": "tidepool-1a1a1a08",
+      "path": "/home/user/.sandy/sandboxes/tidepool-1a1a1a08",
+      "workspace_path": "/home/user/dev/tidepool",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-04T10:00:00Z"
+    },
+    {
+      "name": "zork-1a1a1a09",
+      "path": "/home/user/.sandy/sandboxes/zork-1a1a1a09",
+      "workspace_path": "/home/user/dev/zork",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-09-15T10:00:00Z"
+    },
+    {
+      "name": "gone-1a1a1a0a",
+      "path": "/home/user/.sandy/sandboxes/gone-1a1a1a0a",
+      "workspace_path": "/home/user/dev/gone",
+      "workspace_exists": false,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": null
+    },
+    {
+      "name": "legacy-1a1a1a0b",
+      "path": "/home/user/.sandy/sandboxes/legacy-1a1a1a0b",
+      "workspace_path": null,
+      "workspace_exists": null,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": null
+    }
+  ],
+  "running_containers": [
+    {
+      "name": "sandy-sandy-1a1a1a01",
+      "sandbox": "sandy-1a1a1a01",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-sandy-ui-1a1a1a02",
+      "sandbox": "sandy-ui-1a1a1a02",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-notes-1a1a1a04",
+      "sandbox": "notes-1a1a1a04",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-tidepool-1a1a1a08",
+      "sandbox": "tidepool-1a1a1a08",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    }
+  ]
+}

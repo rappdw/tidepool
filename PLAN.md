@@ -16,7 +16,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 08 | One-line installer | 03, 04, 06 | done |
 | 09 | User docs and Mac check list | 07, 08 | done |
 | 10 | Start a session (`tidepool start`) | 09 | done |
-| 11 | Group assistant and the misc tab group | 10 | todo |
+| 11 | Group assistant and the misc tab group | 10 | done |
 | 12 | Workspace picker for `tidepool start` | 11 | todo |
 
 Not scheduled: live status (D22). It waits for sandy to publish a per-session activity field; the operator adds a step when it does.

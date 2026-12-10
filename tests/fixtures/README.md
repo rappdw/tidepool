@@ -77,3 +77,20 @@ Placeholders only. The goldens were written by hand from the rule in
 | `tidepool.conf` | Comments, blank lines, a continuation line, a comment inside a value's run, a group without `match`. |
 | `sandy.expected` | The file after adding `/home/user/dev/tidepool` to `[group sandy]`: one line after the last continuation line. |
 | `research.expected` | The file after adding `/home/user/dev/notes` to `[group research]`, which had no `match`: `match = ...` directly after the header. |
+
+## groups/
+
+Step 11, invented, placeholders only (hosts `host-a`, `host-b`, `host-m`, user `user`). Minimal schema-4 documents with one unknown field (`path`) per sandbox.
+
+| File | Content |
+|---|---|
+| `host-a.json` | Linux, Docker reachable. Sandboxes `sandy`, `sandy-ui`, `sandy-plugins`, `notes` (no `last_used_at`), `recipes`, `forge/api`, `forge/web`, `tidepool`, `zork` under `/home/user/dev`, plus `gone` (`workspace_exists: false`) and a legacy sandbox with a `null` path. Running: `sandy`, `sandy-ui`, `notes`, `tidepool`. |
+| `host-b.json` | Linux, `docker_reachable: false`, `running_containers: null`, and sandboxes `sandy-ui` (the same path as host-a, newer), `blog` and three under `/home/user/work/acme`. |
+| `host-m.json` | macOS paths: `forge/cli`, `forge/web/old`, `sandy`, `scratch` under `/Users/user`. All four running. |
+| `tidepool.conf` | The configuration for the tests: hosts `host-a`, `host-b`, `host-m`, `host-c` (the tests make host-c unreachable) and groups `tools` and `research`. |
+| `suggest.stdout.txt` | The expected `tidepool groups --suggest` stdout. Written by hand from the step 11 plan (5.2 to 5.6), not generated; do not regenerate to make a test pass. |
+| `assist-accept.conf`, `assist-rename.conf`, `assist-split.conf`, `assist-merge.conf` | The expected configuration after each `--assist` pty run (`tests/test_assist_pty.py`). Written by hand from the plan (5.5, 5.8). |
+
+`iterm/layout-misc.json` is `layout-grouped.json` with the ungrouped `beta` tab in the `misc` tab group and that group appended (colour `142, 142, 147`). Written by hand from the step 11 plan (4.7).
+
+`readme/host-b.json` and `readme/mac.json` gained sandboxes that are not running (`forge/api`, `forge/web` on host-b, `forge/cli` on the Mac) for the README's `tidepool groups --suggest` example; no other README output changes.

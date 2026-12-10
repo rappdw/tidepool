@@ -6,7 +6,7 @@ Pure: bytes in, a ``HostState`` out, or a ``PrintStateError``. No I/O.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 SUPPORTED_SCHEMA_VERSION = 4
@@ -46,6 +46,18 @@ class Unattachable:
 
 
 @dataclass(frozen=True)
+class Sandbox:
+    """One ``sandboxes[]`` entry, running or not. A badly typed field becomes
+    None and sets ``problem``; it is never an error (docs/DESIGN.md 3.9)."""
+
+    name: str
+    workspace_path: Optional[str]
+    workspace_exists: Optional[bool]
+    last_used_at: Optional[str]
+    problem: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class HostState:
     schema_version: int
     host_id: Optional[str]
@@ -53,6 +65,7 @@ class HostState:
     docker_reachable: bool
     sessions: Tuple[Session, ...]
     unattachable: Tuple[Unattachable, ...]
+    sandboxes: Tuple[Sandbox, ...] = field(default=(), compare=False)
 
 
 class PrintStateError(Exception):
@@ -190,6 +203,33 @@ def _object_list(doc: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
     return v
 
 
+def _all_sandboxes(sandboxes: List[Dict[str, Any]]) -> Tuple[Sandbox, ...]:
+    out: List[Sandbox] = []
+    for i, sb in enumerate(sandboxes):
+        spath = f"sandboxes[{i}]"
+        problem: Optional[str] = None
+        wp: Optional[str] = None
+        exists: Optional[bool] = None
+        used: Optional[str] = None
+        try:
+            wp = _opt_str(sb, "workspace_path", spath)
+            if wp == "":
+                wp = None
+                raise _bad(f"{spath}.workspace_path", "a non-empty string or null", "")
+        except ShapeError as e:
+            problem = problem or str(e)
+        try:
+            exists = _opt_bool(sb, "workspace_exists", spath)
+        except ShapeError as e:
+            problem = problem or str(e)
+        try:
+            used = _opt_str(sb, "last_used_at", spath)
+        except ShapeError as e:
+            problem = problem or str(e)
+        out.append(Sandbox(sb["name"], wp, exists, used, problem))
+    return tuple(out)
+
+
 def _load(raw: bytes) -> Any:
     if raw == b"":
         raise NotJSONError(raw, "empty output")
@@ -252,7 +292,8 @@ def parse_print_state(raw: bytes) -> HostState:
                 "docker_reachable is false but running_containers is not empty",
             )
         return HostState(
-            SUPPORTED_SCHEMA_VERSION, host_id, host_id_source, False, (), ()
+            SUPPORTED_SCHEMA_VERSION, host_id, host_id_source, False, (), (),
+            _all_sandboxes(sandboxes),
         )
 
     sessions: List[Session] = []
@@ -329,4 +370,5 @@ def parse_print_state(raw: bytes) -> HostState:
         True,
         tuple(sessions),
         tuple(unattachable),
+        _all_sandboxes(sandboxes),
     )

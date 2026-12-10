@@ -1,0 +1,82 @@
+{
+  "schema_version": 4,
+  "host_id": "host-m",
+  "host_id_source": "hostname",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "cli-3c3c3c01",
+      "path": "/home/user/.sandy/sandboxes/cli-3c3c3c01",
+      "workspace_path": "/Users/user/dev/forge/cli",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-06T10:00:00Z"
+    },
+    {
+      "name": "old-3c3c3c02",
+      "path": "/home/user/.sandy/sandboxes/old-3c3c3c02",
+      "workspace_path": "/Users/user/dev/forge/web/old",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-07-01T10:00:00Z"
+    },
+    {
+      "name": "sandy-3c3c3c03",
+      "path": "/home/user/.sandy/sandboxes/sandy-3c3c3c03",
+      "workspace_path": "/Users/user/dev/sandy",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-07T10:00:00Z"
+    },
+    {
+      "name": "scratch-3c3c3c04",
+      "path": "/home/user/.sandy/sandboxes/scratch-3c3c3c04",
+      "workspace_path": "/Users/user/scratch",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-08T10:00:00Z"
+    }
+  ],
+  "running_containers": [
+    {
+      "name": "sandy-cli-3c3c3c01",
+      "sandbox": "cli-3c3c3c01",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-old-3c3c3c02",
+      "sandbox": "old-3c3c3c02",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-sandy-3c3c3c03",
+      "sandbox": "sandy-3c3c3c03",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    },
+    {
+      "name": "sandy-scratch-3c3c3c04",
+      "sandbox": "scratch-3c3c3c04",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-08T08:00:00Z",
+      "updated_at": null
+    }
+  ]
+}

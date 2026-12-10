@@ -1,0 +1,40 @@
+# tidepool groups --suggest: 3 groups proposed from 17 workspaces on 3 hosts
+# 1 already in a group, 6 left ungrouped
+# not surveyed: host-c (did not answer); the patterns were not checked against their workspaces
+# add the sections below at the end of tidepool.conf, or run tidepool groups --assist
+
+# forge: 3 workspaces in folder dev/forge
+# note: */dev/forge/* would also catch /Users/user/dev/forge/web/old, so exact paths are used
+#   /Users/user/dev/forge/cli  (host-m)
+#   /home/user/dev/forge/api  (host-a)
+#   /home/user/dev/forge/web  (host-a)
+[group forge]
+match = /Users/user/dev/forge/cli
+        /home/user/dev/forge/api
+        /home/user/dev/forge/web
+
+# acme: 3 workspaces in folder work/acme
+#   /home/user/work/acme/app  (host-b)
+#   /home/user/work/acme/sandy-ui  (host-b)
+#   /home/user/work/acme/site  (host-b)
+[group acme]
+match = */work/acme/*
+
+# sandy: 4 workspaces named sandy*
+# note: sandy-ui would also catch /home/user/work/acme/sandy-ui, so exact paths are used
+#   /Users/user/dev/sandy  (host-m)
+#   /home/user/dev/sandy  (host-a)
+#   /home/user/dev/sandy-plugins  (host-a)
+#   /home/user/dev/sandy-ui  (host-a, host-b)
+[group sandy]
+match = sandy
+        sandy-plugins
+        /home/user/dev/sandy-ui
+
+# left ungrouped (in iTerm2, the misc tab group):
+#   /Users/user/dev/forge/web/old  (host-m)
+#   /Users/user/scratch  (host-m)
+#   /home/user/dev/blog  (host-b)
+#   /home/user/dev/notes  (host-a)
+#   /home/user/dev/recipes  (host-a)
+#   /home/user/dev/zork  (host-a)
