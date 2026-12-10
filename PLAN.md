@@ -16,6 +16,8 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 08 | One-line installer | 03, 04, 06 | done |
 | 09 | User docs and Mac check list | 07, 08 | done |
 | 10 | Start a session (`tidepool start`) | 09 | done |
+| 11 | Group assistant and the misc tab group | 10 | todo |
+| 12 | Workspace picker for `tidepool start` | 11 | todo |
 
 Not scheduled: live status (D22). It waits for sandy to publish a per-session activity field; the operator adds a step when it does.
 
@@ -246,3 +248,43 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
   - a refused workspace such as `$HOME` (exit 6);
   - the key binding: a tab opens, closes on success, and the new session's tab appears in its group.
 
+## Step 11: Group assistant and the misc tab group
+
+**Goal.** Dan can set up groups from every sandbox on every host, not only the running ones, by accepting or adjusting proposed groups (D29), and ungrouped sessions get their own tab group in iTerm2 (D30). Decided 2026-12-10 (`decisions/2026-12-10-group-assistant.md`, gitignored; the choices are restated here).
+
+**Build.**
+- **Survey.** Gather every configured host as `list` does (same timeouts, a failed host reported and skipped). Take `sandboxes[]`, keep those with `workspace_exists` `true` and a non-null `workspace_path`, normalise the path (3.4), and make one entry per distinct path, recording the hosts it is on and its newest `last_used_at`. Use only `docs/SANDY-CONTRACTS.md` 1; read nothing under `~/.sandy`.
+- **Proposal engine** (pure, no terminal):
+  - Leave out workspaces the existing configuration already groups.
+  - Cluster the rest by path only: workspaces sharing a parent folder; then workspaces sharing a name stem (such as `sandy`, `sandy-ui`, `sandy-plugins`). A folder that holds most of all the workspaces (such as a flat `~/dev`) is not by itself a cluster. A single workspace on its own is not a cluster; it stays ungrouped.
+  - Propose a group name per cluster (a valid group part, 3.2, not already configured) and patterns: for a folder cluster a folder pattern on the last one or two folder names with the home part wildcarded (`*/dev/forge/*`); for a stem cluster its basenames when they are unique among all surveyed workspaces; otherwise exact paths. Check each pattern against the whole survey with tidepool's own matcher and the existing groups in file order: a pattern that would catch a workspace outside its cluster, or whose workspaces an earlier group already claims, is replaced by exact paths, and the reason is given.
+  - The output is a list of proposed clusters, each with name, patterns and exactly the workspaces they catch.
+- **`tidepool groups --suggest [--config PATH]`** prints the proposal as `[group NAME]` sections, each preceded by comment lines listing the workspaces it catches, ready to paste. Writes nothing.
+- **`tidepool groups --assist [--config PATH]`** walks the proposal one cluster at a time on the terminal: accept, rename, split (choose which workspaces leave), merge into an existing configured group (its `match` gains the patterns, re-checked), or skip. Then it shows the whole change as a unified diff of `tidepool.conf` and asks before writing. Without a terminal it refuses (exit 2) and points at `--suggest`. Ctrl-C or Ctrl-D before the write leaves the file untouched (exit 130).
+- **Writing** reuses or extends `tidepool/confedit.py`: new `[group]` sections appended at the end of the file, added `match` lines in existing sections; every other line byte for byte; the file locked, re-read and replaced atomically; a copy of the previous file kept as `tidepool.conf.bak` beside it. After writing, re-load the file and confirm with the matcher that each accepted workspace lands in its chosen group; if not, restore the previous file and say why.
+- **Misc tab group (D30).** In the iTerm2 layout, sessions whose `group` is `[]` go into a tab group named by `[iterm] ungrouped_group` (default `misc`), placed last, with a neutral colour not in the eight-colour palette. A configured `[group]` whose path equals that name is a configuration error naming both. The document and `tidepool list` are unchanged. The script's regroup puts those tabs into that tab group instead of removing them from any group.
+- **Docs.** README: a "Set up groups" section (`--suggest`, `--assist`, what is skipped) and the misc tab group, with `ungrouped_group`. `docs/DESIGN.md`: a new section 3.9 for `tidepool groups`; 3.2 for `ungrouped_group` and the assistant as a second writer of the file; 3.5 for the misc tab group. `docs/MAC-CHECKS.md`: new checks. Do not edit section 2 (D29 and D30 are there).
+
+**Acceptance.**
+- From multi-host fixtures (including a host that fails, sandboxes not on disk, a legacy one with `workspace_path` `null`, the same path on two hosts, a flat folder of unrelated workspaces): the survey's entries, and the proposal's clusters, names, patterns and caught workspaces, exactly. A pattern that would over-catch falls back to exact paths with its reason. Workspaces already grouped are not proposed.
+- `--suggest` output, pasted into the fixture configuration, makes `tidepool list` put each proposed workspace in its proposed group and changes no other session's group.
+- `--assist`, driven through a pseudo-terminal: accept, rename, split, merge and skip each give the expected file; the diff shown matches what is written; declining writes nothing; the `.bak` holds the previous text; comments and continuation lines elsewhere survive byte for byte. No terminal gives exit 2 and no prompt.
+- Layout: ungrouped sessions are in the `misc` tab group (or the configured name), last; a `[group misc]` with the default name is a configuration error; the regroup's pure decision logic is tested without the `iterm2` module.
+- **Mac checks:** `--suggest` against Dan's real hosts; an `--assist` run that writes; a refresh afterwards shows the new tab groups and the misc group.
+
+## Step 12: Workspace picker for `tidepool start`
+
+**Goal.** When `tidepool start` (or the iTerm2 new-session key) asks for a workspace, Dan picks one of the host's known workspaces from a list instead of typing its path (D29's survey, D28).
+
+**Build.**
+- After the host is chosen and when no workspace was given, ask that host's sandy (`--print-state light`, as step 11's survey does) and show a numbered list of its sandboxes' workspaces that exist, newest `last_used_at` first, each marked when a session for it is already running there. Choice `0` (or typed text) is "another path", asked as today.
+- If the host does not answer, say so and fall back to typing the path.
+- Choosing a workspace with a running session is allowed (sandy treats a repeated start as safe, `docs/SANDY-CONTRACTS.md` 2a) but the list says it is running.
+- Without a terminal nothing changes.
+- The group question, placement and everything after it are as in step 10.
+- **Docs.** README "Start a session"; DESIGN 3.8; MAC-CHECKS.
+
+**Acceptance.**
+- Through a pseudo-terminal with fake hosts: the list's order and marks from a fixture; choosing by number starts that workspace; `0` asks for a path; a failed host falls back to the path prompt with a message; a running session is marked.
+- The existing step 10 tests still pass unchanged.
+- **Mac check:** the new-session key shows the list for a real host and starts the chosen workspace.
