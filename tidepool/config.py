@@ -19,6 +19,7 @@ from tidepool.groups import (
 )
 from tidepool.hosts import DEFAULT_SANDY, Host
 
+DEFAULT_UNGROUPED = "misc"
 DEFAULT_TIMEOUT = 10.0
 MAX_TIMEOUT = 300.0
 ALIAS_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
@@ -42,6 +43,7 @@ class Config:
     display_name: str = DEFAULT_DISPLAY
     groups: Tuple[GroupRule, ...] = ()
     parent_profile: Optional[str] = None
+    ungrouped_group: str = DEFAULT_UNGROUPED
 
     def host(self, alias: str) -> Optional[Host]:
         for h in self.hosts:
@@ -59,6 +61,31 @@ def config_path(cli_value: Optional[str], environ: Mapping[str, str]) -> str:
         return os.path.join(environ["SANDY_HOME"], "tidepool.conf")
     home = environ.get("HOME") or os.path.expanduser("~")
     return os.path.join(home, ".sandy", "tidepool.conf")
+
+
+def _universal(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_config(path: str) -> Tuple[Config, bytes]:
+    """The parsed file and the exact bytes it was parsed from."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        raise ConfigError(
+            path,
+            "no such file; create it with one [host ALIAS] section per host (see README)",
+        )
+    except IsADirectoryError:
+        raise ConfigError(path, "is a directory, not a file")
+    except OSError as e:
+        raise ConfigError(path, f"cannot read: {e.strerror}")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ConfigError(path, "is not valid UTF-8")
+    return parse_config(_universal(text), path), raw
 
 
 def load_config(path: str) -> Config:
@@ -162,11 +189,12 @@ def parse_config(text: str, path: str) -> Config:
     groups = []
     group_seen = set()
     parent_profile = None
+    ungrouped_group = None
     for name in p.sections():
         items = p[name]
         if name == "iterm":
             for key in items:
-                if key != "parent_profile":
+                if key not in ("parent_profile", "ungrouped_group"):
                     raise ConfigError(path, f"[iterm]: unknown key {key}")
             if "parent_profile" in items:
                 parent_profile = items["parent_profile"].strip()
@@ -176,6 +204,17 @@ def parse_config(text: str, path: str) -> Config:
                         "[iterm]: parent_profile must be the name of an iTerm2 "
                         f"profile, not {items['parent_profile']!r}",
                     )
+            if "ungrouped_group" in items:
+                raw = items["ungrouped_group"]
+                value = raw.strip()
+                if parse_group_path(value) is None:
+                    raise ConfigError(
+                        path,
+                        "[iterm]: ungrouped_group must be a group name (parts of "
+                        "letters, digits and _ . + -, separated by /), "
+                        f"not {value!r}",
+                    )
+                ungrouped_group = value
             continue
         if name == "tidepool":
             for key in items:
@@ -256,6 +295,24 @@ def parse_config(text: str, path: str) -> Config:
         )
     if not hosts:
         raise ConfigError(path, "no hosts configured; add a [host ALIAS] section")
+    effective = ungrouped_group if ungrouped_group is not None else DEFAULT_UNGROUPED
+    clash = parse_group_path(effective)
+    for g in groups:
+        if g.path == clash:
+            if ungrouped_group is None:
+                raise ConfigError(
+                    path,
+                    f"[group {effective}]: {effective} is also the iTerm2 tab group "
+                    "for ungrouped sessions (the default of [iterm] "
+                    "ungrouped_group); rename the group, or set ungrouped_group "
+                    "to another name",
+                )
+            raise ConfigError(
+                path,
+                f"[group {effective}]: {effective} is also the iTerm2 tab group "
+                f"for ungrouped sessions ([iterm] ungrouped_group = {effective}); "
+                "rename one of them",
+            )
     return Config(
         path=path,
         hosts=tuple(hosts),
@@ -263,4 +320,5 @@ def parse_config(text: str, path: str) -> Config:
         display_name=display_name,
         groups=tuple(groups),
         parent_profile=parent_profile,
+        ungrouped_group=effective,
     )

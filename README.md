@@ -72,6 +72,12 @@ match = sandy tidepool
   [iterm]
   parent_profile = My Dark Profile
   ```
+- `ungrouped_group`, in `[iterm]`: the name of the iTerm2 tab group that holds sessions in no group (default `misc`; see "Open sessions in iTerm2"). It is a group name like those below. A `[group]` with the same path is an error:
+
+  ```ini
+  [iterm]
+  ungrouped_group = other
+  ```
 - `[group PATH]` with `match`: names a group (`sandy`, or nested `sandy/ui`; a parent needs no section of its own). `match` lists patterns separated by white space or continuation lines. A pattern without `/` is matched against the workspace's last path part; one with `/` must start with `/` or `*` and is matched against the whole workspace path. Matching is shell-style (`*`, `?`, `[...]`), case-sensitive, and `*` also matches `/`; write a space inside a pattern as `?` or `[ ]`. The host is not considered, so the same project on two hosts lands in one group. The first matching group in file order wins, so put specific groups before general ones. A session matching no group is ungrouped.
 
 ```ini
@@ -132,6 +138,43 @@ tidepool list --json
 - A host that is down, slow, lacks sandy or prints noise is reported on stderr, one line each, and the other hosts are still listed.
 - Exit status: 0 when every host answered, 1 when at least one did not, 2 when tidepool could not run (for example a bad config file), 130 after Ctrl-C.
 
+## Set up groups
+
+Writing `[group]` sections by hand means remembering every project. `tidepool groups` proposes them from the workspaces sandy already knows:
+
+```sh
+tidepool groups --suggest
+tidepool groups --assist
+```
+
+Both ask every host in your config file (as `list` does) and survey **every sandbox whose workspace still exists**, running or not, once per distinct path (the same project on two hosts is one workspace). Workspaces that no longer exist, legacy sandboxes with no workspace path and workspaces your groups already match are left out. A host that does not answer is reported, and the patterns are then not checked against its workspaces.
+
+Clusters come from the path alone: workspaces that share a parent folder (such as `dev/forge`), then, among the rest, workspaces whose names start with the same word (`sandy`, `sandy-ui`). A cluster needs at least two different names, and a folder holding most of your workspaces is not a cluster by itself. Each cluster gets the narrowest pattern that catches exactly its workspaces among everything surveyed: a folder pattern such as `*/dev/forge/*`, or one name per project. Where a pattern would also catch a workspace outside the cluster (on any host, grouped or not), tidepool uses exact paths instead and says why in a `note:` line.
+
+`--suggest` prints the proposal as `[group NAME]` sections with comment lines, ready to paste at the end of `tidepool.conf`, and writes nothing:
+
+```console
+$ tidepool groups --suggest
+# tidepool groups --suggest: 1 group proposed from 8 workspaces on 3 hosts
+# 3 already in a group, 2 left ungrouped
+# add the sections below at the end of tidepool.conf, or run tidepool groups --assist
+
+# forge: 3 workspaces in folder dev/forge
+#   /Users/user/dev/forge/cli  (mac)
+#   /home/user/dev/forge/api  (host-b)
+#   /home/user/dev/forge/web  (host-b)
+[group forge]
+match = */dev/forge/*
+
+# left ungrouped (in iTerm2, the misc tab group):
+#   /home/user/dev/notes  (host-a)
+#   /home/user/scratch  (host-b)
+```
+
+It exits 0, or 1 when a host did not answer (the proposal is still printed), or 2 for a configuration error.
+
+`--assist` needs a terminal. It walks the same proposal one cluster at a time: **accept**, **rename**, **split** (choose workspaces to take out; they become a new cluster, shown next), **merge** into a group already in your file, or **skip**. Then it shows the whole change as a diff of `tidepool.conf` and asks `Write this to ...? [y/N]`. Nothing is written without that `y`. When you confirm, tidepool locks the file, checks that it has not changed since it was read, keeps the previous text as `tidepool.conf.bak` beside it (replacing an older backup), and replaces the file atomically. Existing groups only gain patterns, and new groups are added at the end; everything else in the file stays byte for byte. It then reads the file again and checks that every accepted workspace lands in its group; if not, it puts the previous text back. Ctrl-D or Ctrl-C at any question leaves the file alone (exit 130). Without a terminal, `--assist` exits 2 and points at `--suggest`. Run `tidepool iterm`, or press the refresh key, to see the new groups in iTerm2.
+
 ## Open sessions in iTerm2
 
 One-time setup, in order:
@@ -155,7 +198,7 @@ One-time setup, in order:
    Remove any earlier copy at `~/Library/Application Support/iTerm2/Scripts/tidepool_tabs.py` (two copies clash over the function name; the installer warns about one). Restart iTerm2 (or start the script from Scripts > AutoLaunch > `tidepool_tabs.py`). Scripts > Manage > Console then says `tidepool: ready; bind a key to the script function tidepool_refresh()`, and on a second line `tidepool: bind a key to the script function tidepool_new() to start a session`. Starting the script opens nothing.
 4. Bind a key by hand (tidepool cannot write iTerm2's key bindings): Settings > Keys > Key Bindings > `+`, pick an unused shortcut, action *Invoke Script Function*, function call `tidepool_refresh()`. Optionally bind a second key the same way to `tidepool_new()`, which starts a session (see "Start a session" below).
 
-Press the key. It opens one window with a tab for each session, in tab groups. Each tab shows the session's details and attaches only when you press Enter. Press the key again whenever sessions start or end.
+Press the key. It opens one window with a tab for each session, in tab groups. Sessions in no group go in a grey tab group of their own, named `misc` and placed last; set `ungrouped_group` under `[iterm]` to name it differently. A `[group misc]` of your own is then an error, unless you change `ungrouped_group`. (`tidepool list` still shows those sessions as having no group.) Each tab shows the session's details and attaches only when you press Enter. Press the key again whenever sessions start or end.
 
 ### What `tidepool iterm` writes
 
@@ -271,7 +314,7 @@ A workspace folder that does not exist is refused by sandy (exit 1); tidepool ne
 - An earlier group's patterns already match the path, so the session would stay in that group. Move your group above it in the file, or choose the earlier group.
 - The path contains `*`, `?` or `[`, which a match pattern would read as wildcards. Add a pattern for it to the group by hand.
 
-If the group already matches the path, the file is not changed. Placing a session in a group is a write to your config file, the only time tidepool writes it.
+If the group already matches the path, the file is not changed. Placing a session in a group is a write to your config file. The only other writer is `tidepool groups --assist` (see "Set up groups"), which also keeps `tidepool.conf.bak` beside it.
 
 **In iTerm2**, the key bound to `tidepool_new()` opens a tab in the tidepool window that runs `tidepool start` and asks the same questions. Run `tidepool iterm` once after updating (it records the start command in the tab layout) and copy the script again, as in step 3 above. When the start succeeds, the tab closes by itself and a refresh gives the new session its own tab, in its group. When it fails, the tab stays open with the output so you can read it, and the script console says why.
 

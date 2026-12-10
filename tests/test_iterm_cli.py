@@ -72,7 +72,7 @@ class OutputTest(Base):
         self.assertEqual(self.names(), ["alpha @ host-c", "alpha @ host-d (attached)",
                                         "zork (attached)", "beta (attached)"])
         layout = json.loads((self.state / "iterm-layout.json").read_text())
-        self.assertEqual([g["name"] for g in layout["groups"]], ["work", "work/foo"])
+        self.assertEqual([g["name"] for g in layout["groups"]], ["work", "work/foo", "misc"])
         self.assertTrue((self.state / "iterm-document.json").exists())
         self.assertEqual(os.listdir(str(self.profiles)), ["tidepool.json"])
         self.assertIn("tidepool: host-d: ", r.stderr)    # unattachable reported as list does

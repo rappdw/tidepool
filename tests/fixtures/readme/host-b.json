@@ -19,6 +19,24 @@
       "workspace_exists": true,
       "agents": null,
       "last_used_at": "2026-12-08T09:00:00Z"
+    },
+    {
+      "name": "forge-api-5e6f7a8b",
+      "workspace_path": "/home/user/dev/forge/api",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-06T09:00:00Z"
+    },
+    {
+      "name": "forge-web-0b1c2d3e",
+      "workspace_path": "/home/user/dev/forge/web",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-06T09:00:00Z"
     }
   ],
   "running_containers": [

@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S7 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`). They say so. They never edit `~/.sandy/tidepool.conf` in place, except T12, which moves it away and back, and S7, which adds one `match` line when you choose a group (remove that line afterwards). Commands use copies under `/tmp` where they need another config.
+**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S7 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -685,6 +685,78 @@ tidepool list --config /tmp/tp.conf
 
 **If not:** Record whether the tab closed by itself on the failure (`Close Sessions On End` not honoured), what the console says, and the iTerm2 version.
 
+## tidepool groups
+
+### G1. Suggestions from your real hosts
+
+**Source:** 11.G1
+
+**Run:**
+
+```sh
+tidepool groups --suggest
+cp ~/.sandy/tidepool.conf /tmp/tp.conf
+tidepool groups --suggest >> /tmp/tp.conf
+tidepool list --config /tmp/tp.conf
+```
+
+**Expect:** The header line counts your workspaces and hosts, and no host is reported unless it is really down. Every proposal lists real workspaces under a plausible name, with notes where a pattern was replaced by exact paths. No sandbox whose folder you deleted appears. `list` loads `/tmp/tp.conf` without an error and shows the proposed groups for running sessions in them.
+
+**If not:** Record which workspace was clustered or named wrongly, and the line.
+
+### G2. An assisted write, on a copy
+
+**Source:** 11.G2
+
+**Run:**
+
+```sh
+cp ~/.sandy/tidepool.conf /tmp/tp.conf
+tidepool groups --assist --config /tmp/tp.conf
+```
+
+Accept one group, rename one, split one, merge one into an existing group if offered, skip the rest. Read the diff and answer `y`. Then:
+
+```sh
+cmp /tmp/tp.conf.bak ~/.sandy/tidepool.conf
+diff ~/.sandy/tidepool.conf /tmp/tp.conf
+tidepool list --config /tmp/tp.conf
+tidepool groups --assist --config /tmp/tp.conf
+```
+
+At the first question of the last command press Ctrl-D.
+
+**Expect:** After the write, `tidepool: wrote /tmp/tp.conf (the previous text is in /tmp/tp.conf.bak) ...`. `cmp` prints nothing. `diff` shows only added lines, the same as the diff shown. `list` shows the sessions in their new groups. After Ctrl-D: `tidepool: groups: cancelled; /tmp/tp.conf not changed`, exit status 130, and the file as before.
+
+**If not:** Report the diff shown, the diff from the shell, and the message.
+
+### G3. The new tab groups and misc after a refresh
+
+**Source:** 11.G3
+
+**Run:**
+
+1. After accepting groups into your real `~/.sandy/tidepool.conf` (or copying `/tmp/tp.conf` over it), install this version's `tidepool_tabs.py` as in I1 or I2 and restart iTerm2.
+2. Run `tidepool iterm` once in a terminal, then press the refresh key.
+3. Close tidepool's window, run `tidepool iterm` again and press the refresh key once more.
+
+**Expect:** The new groups appear as tab groups with their colours. Ungrouped sessions are in a grey tab group named `misc`, which collapses like the others. In the fresh window (3) `misc` is last.
+
+**If not:** Record, for the existing window (2), where a tab group created after `misc` appears (before or after it); the script does not reorder tabs.
+
+### G4. Renaming the misc group
+
+**Source:** 11.G4
+
+**Run:**
+
+1. Add `ungrouped_group = other` to the `[iterm]` section of your config (add the section if you have none) and press the refresh key.
+2. Then add a `[group other]` section with any `match` and run `tidepool list`. Undo both edits afterwards.
+
+**Expect:** (1) A grey `other` tab group holds the ungrouped tabs. The old `misc` group is left empty or closes, since the script never renames groups; record which. (2) Exit status 2 and `[group other]: other is also the iTerm2 tab group for ungrouped sessions ([iterm] ungrouped_group = other); rename one of them`.
+
+**If not:** Report the iTerm2 tab bar and the output.
+
 ## Results
 
 | Check | Result |
@@ -734,3 +806,7 @@ tidepool list --config /tmp/tp.conf
 | S5 | |
 | S6 | |
 | S7 | |
+| G1 | |
+| G2 | |
+| G3 | |
+| G4 | |

@@ -12,9 +12,10 @@ from datetime import datetime, timezone
 from typing import Optional, Sequence
 
 from tidepool import __version__
+from tidepool.assist import confirm_and_write, walk
 from tidepool.attach import run_attach
 from tidepool.carry import carried_hosts, carry_forward
-from tidepool.config import ConfigError, config_path, load_config
+from tidepool.config import ConfigError, config_path, load_config, read_config
 from tidepool.gather import gather
 from tidepool.confedit import EARLIER, GLOB, place_in_group, placement_message, plan_placement
 from tidepool.groups import normalise_path, parse_group_path
@@ -40,6 +41,8 @@ from tidepool.openfile import (
     code_argv, document_argv, find_code, is_document, notify_failure,
     parse_clicked, parse_url, resolve, url_argv,
 )
+from tidepool.survey import survey as take_survey
+from tidepool.suggest import propose, render_suggest
 from tidepool.start import (
     GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
     ask_workspace, read_line, rules_line, run_start, workspace_problem,
@@ -157,6 +160,19 @@ def build_parser() -> argparse.ArgumentParser:
                     help="host alias from the config file")
     st.add_argument("workspace", nargs="?", metavar="WORKSPACE",
                     help="absolute workspace path")
+    gp = sub.add_parser(
+        "groups",
+        help="propose groups for your workspaces (--suggest) or set them up "
+        "interactively (--assist)")
+    add_config_option(gp)
+    mode = gp.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--suggest", action="store_true",
+        help="print proposed [group] sections; writes nothing")
+    mode.add_argument(
+        "--assist", action="store_true",
+        help="walk through the proposal and write the accepted groups to the "
+        "config file")
     return parser
 
 
@@ -299,6 +315,45 @@ def _start(args: argparse.Namespace) -> int:
     return 0
 
 
+def _groups(args: argparse.Namespace) -> int:
+    path = config_path(args.config, os.environ)
+    try:
+        config, original = read_config(path)
+    except ConfigError as e:
+        print(f"tidepool: {e}", file=sys.stderr)
+        return 2
+    if args.assist and not os.isatty(0):
+        print(
+            "tidepool: groups: --assist asks questions on a terminal; without "
+            "one, use tidepool groups --suggest",
+            file=sys.stderr,
+        )
+        return 2
+    results = gather(config.hosts, config.timeout)
+    sv = take_survey(results)
+    paths = [w.path for w in sv.workspaces]
+    proposal = propose(paths, config.groups, config.ungrouped_group)
+    if args.suggest:
+        sys.stdout.write(render_suggest(proposal, sv, config.ungrouped_group))
+    for alias, kind, message in sv.failed:
+        sys.stderr.write(printable(f"tidepool: {alias}: {kind}: {message}") + "\n")
+    for alias, text in sv.warnings:
+        sys.stderr.write(printable(f"tidepool: {alias}: warning: {text}") + "\n")
+    if args.suggest:
+        return 1 if sv.failed else 0
+    c = printable(path)
+    if not proposal.clusters:
+        print(f"tidepool: no groups to propose; {c} not changed", file=sys.stderr)
+        return 0
+    try:
+        change = walk(proposal, sv, config, read_line, sys.stdout)
+        return confirm_and_write(
+            path, original, change, paths, read_line, sys.stdout, sys.stderr)
+    except Cancelled:
+        print(f"tidepool: groups: cancelled; {c} not changed", file=sys.stderr)
+        return 130
+
+
 def _list(args: argparse.Namespace) -> int:
     path = config_path(args.config, os.environ)
     try:
@@ -388,6 +443,7 @@ def _iterm(args: argparse.Namespace) -> int:
             path_env=os.environ.get("TIDEPOOL_PATH") or os.environ.get("PATH"),
             parent_profile=config.parent_profile,
             start_argv=start_argv(command, cmd_config),
+            ungrouped_group=config.ungrouped_group,
         )
         layout_path = os.path.join(state_dir, LAYOUT_FILE)
         profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
@@ -520,6 +576,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _open(args)
         if args.command == "start":
             return _start(args)
+        if args.command == "groups":
+            return _groups(args)
         return _list(args)
     except KeyboardInterrupt:
         print("tidepool: interrupted", file=sys.stderr)

@@ -1,0 +1,59 @@
+{
+  "schema_version": 4,
+  "host_id": "host-b",
+  "host_id_source": "hostname",
+  "docker_reachable": false,
+  "sandboxes": [
+    {
+      "name": "sandy-ui-2b2b2b01",
+      "path": "/home/user/.sandy/sandboxes/sandy-ui-2b2b2b01",
+      "workspace_path": "/home/user/dev/sandy-ui",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-05T10:00:00Z"
+    },
+    {
+      "name": "blog-2b2b2b02",
+      "path": "/home/user/.sandy/sandboxes/blog-2b2b2b02",
+      "workspace_path": "/home/user/dev/blog",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-08-01T10:00:00Z"
+    },
+    {
+      "name": "site-2b2b2b03",
+      "path": "/home/user/.sandy/sandboxes/site-2b2b2b03",
+      "workspace_path": "/home/user/work/acme/site",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-08-02T10:00:00Z"
+    },
+    {
+      "name": "app-2b2b2b04",
+      "path": "/home/user/.sandy/sandboxes/app-2b2b2b04",
+      "workspace_path": "/home/user/work/acme/app",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-08-03T10:00:00Z"
+    },
+    {
+      "name": "sandy-ui-2b2b2b05",
+      "path": "/home/user/.sandy/sandboxes/sandy-ui-2b2b2b05",
+      "workspace_path": "/home/user/work/acme/sandy-ui",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-08-04T10:00:00Z"
+    }
+  ],
+  "running_containers": null
+}

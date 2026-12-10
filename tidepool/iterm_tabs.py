@@ -173,6 +173,41 @@ async def find_tidepool_window(app, prefix):
     return by_guid, window
 
 
+def plan_regroup(layout, current, existing):
+    """Regroup actions, in the order to carry them out.
+
+    layout: a loaded layout. current: {guid: group_id or None} for the layout's
+    tabs that are in the tidepool window. existing: {name: group_id}, the first
+    tab group of each name in that window. Returns a list of tuples:
+      ("create", name, [guid, ...], (r, g, b))
+      ("add", guid, name)
+      ("remove", guid)
+    """
+    plan = []
+    created = set()
+    for g in layout["groups"]:
+        name = g["name"]
+        members = [
+            t["guid"] for t in layout["tabs"]
+            if t["group"] == name and t["guid"] in current
+        ]
+        if not members:
+            continue
+        if name not in existing and name not in created:
+            c = g["color"]
+            plan.append(("create", name, members, (c["r"], c["g"], c["b"])))
+            created.add(name)
+            continue
+        for guid in members:
+            if name in created or current[guid] != existing[name]:
+                plan.append(("add", guid, name))
+    for t in layout["tabs"]:
+        guid = t["guid"]
+        if t["group"] is None and guid in current and current[guid] is not None:
+            plan.append(("remove", guid))
+    return plan
+
+
 async def apply_layout(connection, layout):
     counts = {
         "opened": 0, "by_name": 0, "failed": 0, "groups_created": 0,
@@ -220,35 +255,28 @@ async def apply_layout(connection, layout):
         return counts
 
     # Regroup: only tabs in the layout, only in the tidepool window.
+    current = {
+        t["guid"]: (mine[t["guid"]].tab_group.group_id
+                    if mine[t["guid"]].tab_group else None)
+        for t in layout["tabs"] if t["guid"] in mine
+    }
+    existing = {}
     groups = {}
     for g in window.tab_groups:
+        existing.setdefault(g.name, g.group_id)
         groups.setdefault(g.name, g)
-    for g in layout["groups"]:
-        name = g["name"]
-        members = [
-            mine[t["guid"]]
-            for t in layout["tabs"]
-            if t["group"] == name and t["guid"] in mine
-        ]
-        if not members:
-            continue
-        group = groups.get(name)
-        if group is None:
-            c = g["color"]
+    for action in plan_regroup(layout, current, existing):
+        if action[0] == "create":
+            _, name, guids, (r, g, b) = action
             groups[name] = await window.async_create_tab_group(
-                name, members, iterm2.Color(c["r"], c["g"], c["b"])
+                name, [mine[x] for x in guids], iterm2.Color(r, g, b)
             )
             counts["groups_created"] += 1
-            continue
-        for tab in members:
-            current = tab.tab_group
-            if current is None or current.group_id != group.group_id:
-                await tab.async_add_to_tab_group(group)
-                counts["moved"] += 1
-    for t in layout["tabs"]:
-        tab = mine.get(t["guid"])
-        if t["group"] is None and tab is not None and tab.tab_group is not None:
-            await tab.async_remove_from_tab_group()
+        elif action[0] == "add":
+            await mine[action[1]].async_add_to_tab_group(groups[action[2]])
+            counts["moved"] += 1
+        else:
+            await mine[action[1]].async_remove_from_tab_group()
             counts["ungrouped"] += 1
     return counts
 

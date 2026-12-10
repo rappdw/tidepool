@@ -28,6 +28,8 @@ Top level:
 
 Per `sandboxes[]` entry: `name` (the slug, `<basename>-<8 hex>`, derived from the workspace path, **so the same path on two hosts gives the same name**), `workspace_path` (`null`, never `""`, for a legacy sandbox with no workspace marker; `workspace_exists` is then `null` too), `workspace_exists`, `agents` (for example `["claude"]`; `null` means unknown, not "claude"), `last_used_at`.
 
+Since step 11 tidepool reads `name`, `workspace_path`, `workspace_exists` and `last_used_at` of **every** `sandboxes[]` entry, not only those of running sessions: `tidepool groups` surveys all workspaces (3.9). A badly typed field in an entry no session uses leaves that sandbox out of the survey with a warning; it is not a host error.
+
 Per `running_containers[]` entry:
 
 | Field | Meaning |

@@ -15,9 +15,9 @@ import stat
 import tempfile
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
-from tidepool.config import _GROUP_SECTION, ConfigError, parse_config
+from tidepool.config import _GROUP_SECTION, ConfigError, _universal, parse_config, read_config
 from tidepool.groups import (
     GroupRule,
     basename,
@@ -178,10 +178,6 @@ def add_match_line(text: str, group: Tuple[str, ...], pattern: str) -> str:
     return "".join(lines)
 
 
-def _universal(text: str) -> str:
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
 def edit_problem(old_text: str, new_text: str, group: Tuple[str, ...], pattern: str,
                  workspace: str, path: str) -> Optional[str]:
     try:
@@ -192,7 +188,8 @@ def edit_problem(old_text: str, new_text: str, group: Tuple[str, ...], pattern: 
         new = parse_config(_universal(new_text), path)
     except ConfigError as e:
         return "the edited file does not load: %s" % e.problem
-    for field in ("path", "hosts", "timeout", "display_name", "parent_profile"):
+    for field in ("path", "hosts", "timeout", "display_name", "parent_profile",
+                  "ungrouped_group"):
         if getattr(old, field) != getattr(new, field):
             return "the edit changed %s" % field
     if [r.path for r in old.groups] != [r.path for r in new.groups]:
@@ -277,6 +274,161 @@ def place_in_group(config_path: str, group: Tuple[str, ...],
     except OSError as e:
         return False, "tidepool: cannot write %s: %s; not changed" % (
             c, printable(e.strerror or str(e)))
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+BACKUP_SUFFIX = ".bak"
+
+
+@dataclass(frozen=True)
+class GroupEdit:
+    path: Tuple[str, ...]
+    patterns: Tuple[str, ...]
+    workspaces: Tuple[str, ...]
+    new: bool
+
+
+@dataclass(frozen=True)
+class Change:
+    edits: Tuple[GroupEdit, ...]
+
+
+def section_lines(path: Tuple[str, ...], patterns: Sequence[str]) -> List[str]:
+    lines = ["[group %s]" % "/".join(path)]
+    for i, p in enumerate(patterns):
+        lines.append(("match = " if i == 0 else " " * 8) + p)
+    return lines
+
+
+def apply_change(text: str, change: Change) -> str:
+    for e in change.edits:
+        if not e.new:
+            for pattern in e.patterns:
+                text = add_match_line(text, e.path, pattern)
+    news = [e for e in change.edits if e.new]
+    if not news:
+        return text
+    first = _split(text)
+    term = _terminator(first[0]) if first else ""
+    term = term or "\n"
+    if text and not text.endswith(("\n", "\r")):
+        text += term
+    for e in news:
+        text += term + term.join(section_lines(e.path, e.patterns)) + term
+    return text
+
+
+def change_problem(old_text: str, new_text: str, change: Change,
+                   survey_paths: Sequence[str], path: str) -> Optional[str]:
+    try:
+        old = parse_config(_universal(old_text), path)
+    except ConfigError as e:
+        return "the file does not load: %s" % e.problem
+    try:
+        new = parse_config(_universal(new_text), path)
+    except ConfigError as e:
+        return "the edited file does not load: %s" % e.problem
+    for field in ("path", "hosts", "timeout", "display_name", "parent_profile",
+                  "ungrouped_group"):
+        if getattr(old, field) != getattr(new, field):
+            return "the edit changed %s" % field
+    n = len(old.groups)
+    if [r.path for r in old.groups] != [r.path for r in new.groups[:n]]:
+        return "the edit changed the groups"
+    added: Dict[Tuple[str, ...], List[str]] = {}
+    for e in change.edits:
+        if not e.new:
+            added.setdefault(e.path, []).extend(e.patterns)
+    for a, b in zip(old.groups, new.groups):
+        if b.patterns != a.patterns + tuple(added.get(a.path, ())):
+            return "the edit changed the patterns of group %s" % "/".join(a.path)
+    want = [(e.path, e.patterns) for e in change.edits if e.new]
+    got = [(r.path, r.patterns) for r in new.groups[n:]]
+    if got != want:
+        return "the new groups are not the ones asked for"
+    for e in change.edits:
+        for w in e.workspaces:
+            if match_group(new.groups, w) != e.path:
+                return "%s would not be in group %s" % (w, "/".join(e.path))
+    for w in survey_paths:
+        if match_group(new.groups, w) != match_group(old.groups, w):
+            if not any(w in e.workspaces for e in change.edits):
+                return "the edit would move %s to another group" % w
+    return None
+
+
+def write_change(config_path: str, original: bytes, change: Change,
+                 survey_paths: Sequence[str]) -> Tuple[int, str]:
+    c = printable(config_path)
+    fd = None
+    failed = config_path
+    restore = None
+    real = config_path
+    mode = 0o600
+    try:
+        real = os.path.realpath(config_path)
+        failed = real
+        fd = _lock(real)
+        with os.fdopen(os.dup(fd), "rb") as f:
+            raw = f.read()
+        if raw != original:
+            return 1, (
+                "tidepool: %s changed while the assistant ran; not changed "
+                "(run tidepool groups --assist again)" % c)
+        try:
+            old_text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return 1, "tidepool: %s: is not valid UTF-8; not changed" % c
+        try:
+            new_text = apply_change(old_text, change)
+        except EditError as e:
+            return 1, ("tidepool: could not make the change safely (%s); %s not "
+                       "changed" % (printable(str(e)), c))
+        problem = change_problem(old_text, new_text, change, survey_paths,
+                                 config_path)
+        if problem:
+            return 1, ("tidepool: could not make the change safely (%s); %s not "
+                       "changed" % (printable(problem), c))
+        mode = stat.S_IMODE(os.stat(real).st_mode)
+        failed = config_path + BACKUP_SUFFIX
+        replace_file(config_path + BACKUP_SUFFIX, original, mode)
+        failed = real
+        restore = original
+        replace_file(real, new_text.encode("utf-8"), mode)
+        problem = None
+        try:
+            loaded, _ = read_config(config_path)
+        except ConfigError as e:
+            problem = printable(str(e))
+        else:
+            for e in change.edits:
+                for w in e.workspaces:
+                    if match_group(loaded.groups, w) != e.path:
+                        problem = "after writing, %s would not be in group %s" % (
+                            printable(w), printable("/".join(e.path)))
+                        break
+                if problem:
+                    break
+        if problem:
+            replace_file(real, original, mode)
+            restore = None
+            return 1, "tidepool: %s; %s restored to its previous text" % (problem, c)
+        restore = None
+        return 0, (
+            "tidepool: wrote %s (the previous text is in %s%s); run tidepool "
+            "iterm, or press the refresh key, to see the new groups"
+            % (c, c, BACKUP_SUFFIX))
+    except OSError as e:
+        extra = ""
+        if restore is not None:
+            try:
+                replace_file(real, restore, mode)
+            except OSError:
+                extra = " (restoring the previous text failed too)"
+        return 1, "tidepool: cannot write %s: %s; %s not changed%s" % (
+            printable(failed), printable(e.strerror or str(e)), c, extra)
     finally:
         if fd is not None:
             os.close(fd)

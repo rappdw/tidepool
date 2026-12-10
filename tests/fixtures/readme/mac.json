@@ -13,6 +13,15 @@
         "codex"
       ],
       "last_used_at": "2026-12-08T09:00:00Z"
+    },
+    {
+      "name": "forge-cli-7a8b9c0d",
+      "workspace_path": "/Users/user/dev/forge/cli",
+      "workspace_exists": true,
+      "agents": [
+        "claude"
+      ],
+      "last_used_at": "2026-12-06T09:00:00Z"
     }
   ],
   "running_containers": [
