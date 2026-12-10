@@ -19,6 +19,16 @@ ATTACH_SSH_OPTIONS = (
     "-o", "ServerAliveCountMax=3",
     "-o", "ConnectTimeout=15",
 )
+START_SSH_OPTIONS = (
+    "-t",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=3",
+    "-o", "ConnectTimeout=15",
+)
+
+
+def start_args(workspace: str) -> List[str]:
+    return ["--start", "--workspace", workspace]
 
 
 def attach_args(workspace: str) -> List[str]:

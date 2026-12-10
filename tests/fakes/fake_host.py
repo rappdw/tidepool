@@ -75,6 +75,19 @@ def pick(scn, role, alias, hosts):
 
 
 def run_scenario(scn, role):
+    if "ask" in scn:
+        sys.stdout.write(scn["ask"])
+        sys.stdout.flush()
+        line = b""
+        while True:
+            b = os.read(0, 1)
+            if b in (b"", b"\n"):
+                break
+            line += b
+        log({"role": role, "answer": line.decode("utf-8", "replace")})
+    if "write_file" in scn:
+        with open(scn["write_file"]["path"], "w", encoding="utf-8") as f:
+            f.write(scn["write_file"]["text"])
     if scn.get("log_stdin"):
         data = sys.stdin.buffer.read().decode("utf-8", "replace")
         log({"role": role, "stdin": data})
@@ -92,7 +105,8 @@ def main(argv):
     if role == "ssh":
         alias, command = args[-2], args[-1]
         record = {"role": "ssh", "argv": args, "pid": os.getpid(), "alias": alias,
-                  "cwd": os.getcwd()}
+                  "cwd": os.getcwd(),
+                  "stdin_tty": os.isatty(0)}
         path = os.path.join(hosts, alias + ".json")
         if not os.path.exists(path):
             log(record)
@@ -123,7 +137,8 @@ def main(argv):
         path = os.path.join(hosts, (alias or "_local") + ".sandy.json")
         scn, attempt = pick(load(path), "sandy", alias, hosts)
         record = {"role": "sandy", "argv": args, "pid": os.getpid(), "alias": alias,
-                  "cwd": os.getcwd()}
+                  "cwd": os.getcwd(),
+                  "stdin_tty": os.isatty(0)}
         if attempt is not None:
             record["attempt"] = attempt
         log(record)

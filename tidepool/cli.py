@@ -16,7 +16,9 @@ from tidepool.attach import run_attach
 from tidepool.carry import carried_hosts, carry_forward
 from tidepool.config import ConfigError, config_path, load_config
 from tidepool.gather import gather
-from tidepool.iterm import dumps_json, refresh_argv, render_iterm
+from tidepool.confedit import EARLIER, GLOB, place_in_group, placement_message, plan_placement
+from tidepool.groups import normalise_path, parse_group_path
+from tidepool.iterm import dumps_json, refresh_argv, render_iterm, start_argv
 from tidepool.iterm_files import (
     DOCUMENT_FILE,
     LAYOUT_FILE,
@@ -37,6 +39,10 @@ from tidepool.merge import build_document, dumps_document
 from tidepool.openfile import (
     code_argv, document_argv, find_code, is_document, parse_clicked, parse_url,
     resolve, url_argv,
+)
+from tidepool.start import (
+    GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
+    ask_workspace, read_line, rules_line, run_start, workspace_problem,
 )
 from tidepool.utctime import parse_utc
 
@@ -136,6 +142,21 @@ def build_parser() -> argparse.ArgumentParser:
     o.add_argument("text", metavar="TEXT", help="the clicked text: an http(s) "
                    "URL, or a path relative to WORKSPACE or absolute, optionally "
                    ":LINE[:COLUMN]")
+    st = sub.add_parser("start", help="start a sandy session on a host")
+    add_config_option(st)
+    g = st.add_mutually_exclusive_group()
+    g.add_argument(
+        "--group", metavar="GROUP",
+        help="add the workspace to this configured group (default: ask on a "
+        "terminal, else leave it to the match rules)",
+    )
+    g.add_argument(
+        "--no-group", action="store_true", help="add the workspace to no group"
+    )
+    st.add_argument("host", nargs="?", metavar="HOST",
+                    help="host alias from the config file")
+    st.add_argument("workspace", nargs="?", metavar="WORKSPACE",
+                    help="absolute workspace path")
     return parser
 
 
@@ -194,6 +215,88 @@ def _attach(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         attached_clients=args.attached_clients,
         name=args.name,
     )
+
+
+def _start(args: argparse.Namespace) -> int:
+    path = config_path(args.config, os.environ)
+    try:
+        config = load_config(path)
+    except ConfigError as e:
+        print(f"tidepool: {e}", file=sys.stderr)
+        return 2
+    group = None
+    if args.group is not None:
+        group = parse_group_path(args.group)
+        if group is None or group not in [r.path for r in config.groups]:
+            names = ", ".join("/".join(r.path) for r in config.groups) or "none"
+            print(
+                f"tidepool: {printable(path)}: no group {printable(args.group)}; "
+                f"configured groups: {printable(names)}",
+                file=sys.stderr,
+            )
+            return 2
+    host = None
+    if args.host is not None:
+        host = config.host(args.host)
+        if host is None:
+            names = ", ".join(printable(h.alias) for h in config.hosts) or "none"
+            print(
+                f"tidepool: {path}: no host {printable(args.host)}; "
+                f"configured hosts: {names}",
+                file=sys.stderr,
+            )
+            return 2
+    workspace = None
+    if args.workspace is not None:
+        problem = workspace_problem(args.workspace)
+        if problem is not None:
+            print(
+                f"tidepool: start: WORKSPACE {printable(repr(args.workspace))}: "
+                f"{problem}",
+                file=sys.stderr,
+            )
+            return 2
+        workspace = normalise_path(args.workspace)
+    tty = os.isatty(0)
+    if not tty and (host is None or workspace is None):
+        print(
+            "tidepool: start: HOST and WORKSPACE are needed when there is no "
+            "terminal to ask on",
+            file=sys.stderr,
+        )
+        return 2
+    if group is not None:
+        choice = GroupChoice(GROUP, group)
+    elif args.no_group:
+        choice = GroupChoice(NONE)
+    else:
+        choice = GroupChoice(RULES)
+    try:
+        if host is None:
+            host = ask_host(config.hosts, read_line, sys.stdout)
+        if workspace is None:
+            workspace = ask_workspace(host, read_line, sys.stdout)
+        if tty and group is None and not args.no_group and config.groups:
+            choice = ask_group(config, workspace, read_line, sys.stdout)
+    except Cancelled:
+        print("tidepool: start: cancelled; nothing was started", file=sys.stderr)
+        return 130
+    if group is not None:
+        plan = plan_placement(config.groups, group, workspace)
+        if plan.kind in (EARLIER, GLOB):
+            print(placement_message(plan, workspace, path), file=sys.stderr)
+            print("tidepool: start: nothing was started", file=sys.stderr)
+            return 2
+    rc = run_start(host, workspace)
+    if rc != 0:
+        return rc
+    if choice.mode == GROUP:
+        _, message = place_in_group(path, choice.path, workspace)
+    else:
+        message = rules_line(config, workspace, choice)
+    if message:
+        print(message, file=sys.stderr)
+    return 0
 
 
 def _list(args: argparse.Namespace) -> int:
@@ -284,6 +387,7 @@ def _iterm(args: argparse.Namespace) -> int:
             # refresh keeps it even if a launcher (pyenv) prepends to PATH.
             path_env=os.environ.get("TIDEPOOL_PATH") or os.environ.get("PATH"),
             parent_profile=config.parent_profile,
+            start_argv=start_argv(command, cmd_config),
         )
         layout_path = os.path.join(state_dir, LAYOUT_FILE)
         profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
@@ -394,6 +498,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _iterm(args)
         if args.command == "open":
             return _open(args)
+        if args.command == "start":
+            return _start(args)
         return _list(args)
     except KeyboardInterrupt:
         print("tidepool: interrupted", file=sys.stderr)

@@ -1,0 +1,21 @@
+[tidepool]
+timeout = 10
+
+[host host-a]
+
+# this Mac
+[host mac]
+local = yes
+
+# specific groups first
+[group sandy/ui]
+match = sandy-ui
+
+[group sandy]
+match = sandy
+        /home/*/dev/sandy-*
+        /home/user/dev/tidepool
+; a comment inside the value's run
+
+[group research]
+# filled in by tidepool start

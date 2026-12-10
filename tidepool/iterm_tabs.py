@@ -1,8 +1,8 @@
 """The iTerm2 script: open tabs for new tidepool sessions and group them.
 
 Install by hand as ``tidepool_tabs.py`` in iTerm2's Scripts/AutoLaunch folder.
-It stays running and registers the script function ``tidepool_refresh()``, which
-a key can invoke. Reads the layout file ``tidepool iterm`` writes
+It stays running and registers the script functions ``tidepool_refresh()`` and
+``tidepool_new()``, which keys can invoke. Reads the layout file ``tidepool iterm`` writes
 (docs/DESIGN.md 3.5) and imports nothing from tidepool, so it runs alone in
 iTerm2's Python.
 """
@@ -19,7 +19,13 @@ REFRESH_TIMEOUT = 600.0     # seconds before the child is killed
 PROFILE_WAIT = 10.0         # seconds to wait for iTerm2 to load the profiles
 PROFILE_POLL = 0.25         # seconds between profile queries
 ALERT_TITLE = "tidepool refresh failed"
+START_ALERT_TITLE = "tidepool new session failed"
+START_TAB_TITLE = "tidepool: new session"
+EXIT_PREFIX = "start-"
+EXIT_SUFFIX = ".exit"
+_SAFE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./-_"
 _refresh = {"task": None}   # the running refresh task, if any (keeps a reference)
+_starts = set()             # running new-session tasks (keeps references)
 
 
 class LayoutError(Exception):
@@ -84,6 +90,17 @@ def load_layout(path):
         and all(isinstance(a, str) and a != "" for a in argv)
     ):
         raise LayoutError("%s: refresh_argv is not a list of strings" % path)
+    sargv = layout.get("start_argv")
+    if "start_argv" in layout and not (
+        isinstance(sargv, list)
+        and sargv
+        and all(isinstance(a, str) and a != "" for a in sargv)
+    ):
+        raise LayoutError("%s: start_argv is not a list of strings" % path)
+    if "parent_profile" in layout and not (
+        isinstance(layout["parent_profile"], str) and layout["parent_profile"] != ""
+    ):
+        raise LayoutError("%s: parent_profile is not a non-empty string" % path)
     if "path" in layout and not (
         isinstance(layout["path"], str) and layout["path"] != ""
     ):
@@ -125,14 +142,8 @@ async def _create_window(connection, entry):
     return w, True
 
 
-async def apply_layout(connection, layout):
-    counts = {
-        "opened": 0, "by_name": 0, "failed": 0, "groups_created": 0,
-        "moved": 0, "ungrouped": 0, "window_created": 0,
-    }
-    prefix = layout["guid_prefix"]
-    app = await iterm2.async_get_app(connection)
-
+async def find_tidepool_window(app, prefix):
+    """(tabs by profile GUID, the window with most tidepool tabs or None)."""
     # Index every tidepool tab by the GUID of its profile.
     tab_guid = {}
     by_guid = {}
@@ -159,6 +170,18 @@ async def apply_layout(connection, layout):
         n = per_window.get(w.window_id, 0)
         if n > best:
             window, best = w, n
+    return by_guid, window
+
+
+async def apply_layout(connection, layout):
+    counts = {
+        "opened": 0, "by_name": 0, "failed": 0, "groups_created": 0,
+        "moved": 0, "ungrouped": 0, "window_created": 0,
+    }
+    prefix = layout["guid_prefix"]
+    app = await iterm2.async_get_app(connection)
+
+    by_guid, window = await find_tidepool_window(app, prefix)
 
     # Open tabs for sessions that have none anywhere.
     mine = {}
@@ -368,6 +391,167 @@ async def refresh(connection, home=None):
         return await _fail(connection, repr(e), rc)
 
 
+def sh_quote(s):
+    """Same output as shlex.quote, without importing it."""
+    if s == "":
+        return "''"
+    if all(c in _SAFE for c in s):
+        return s
+    return "'" + s.replace("'", "'\"'\"'") + "'"
+
+
+def start_tab_command(start_argv, exit_path, path=None):
+    """The iTerm2 ``Command`` of the start tab, or None if it cannot hold it.
+
+    iTerm2 runs the words directly, with no shell, so the status is written by an
+    explicit ``/bin/sh -c``."""
+    inner = " ".join(sh_quote(a) for a in start_argv)
+    inner += "; echo $? > " + sh_quote(exit_path)
+    words = (["/usr/bin/env", "PATH=" + path] if path else []) + ["/bin/sh", "-c", inner]
+    for w in words:
+        if "$$" in w or any(ord(c) < 32 or ord(c) == 127 for c in w):
+            return None
+    return " ".join(sh_quote(w) for w in words).replace("\\", "\\\\")
+
+
+def read_exit_file(path):
+    """(status or None, problem or None); removes the file after reading."""
+    try:
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except FileNotFoundError:
+            return None, "no exit status was written (%s not found)" % path
+        except OSError as e:
+            return None, "cannot read %s: %s" % (path, e.strerror or e)
+        try:
+            text = raw.decode("utf-8").strip()
+            status = int(text)
+        except ValueError:
+            return None, "%s does not hold an exit status" % path
+        if not (text.isascii() and text.isdigit()) or not 0 <= status <= 255:
+            return None, "%s does not hold an exit status" % path
+        return status, None
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def start_outcome(status, problem):
+    """(close the tab?, console message)."""
+    if status == 0:
+        return True, "tidepool: new session: started; closing its tab and refreshing"
+    if status is None:
+        return False, "tidepool: new session: %s; its tab is left open" % problem
+    return False, (
+        "tidepool: new session: tidepool start exited with status %d; its tab "
+        "is left open" % status
+    )
+
+
+async def _start_fail(connection, message):
+    say("tidepool: new session failed: " + message)
+    try:
+        await iterm2.Alert(START_ALERT_TITLE, message).async_run(connection)
+    except Exception:
+        pass
+    return {"exit": None, "closed": False, "refreshed": False, "error": message}
+
+
+async def _open_start_tab(connection, window, parent, lwp):
+    if window is None:
+        created = await iterm2.Window.async_create(
+            connection, profile=parent, profile_customizations=lwp
+        )
+        return None if created is None else created.current_tab
+    return await window.async_create_tab(profile=parent, profile_customizations=lwp)
+
+
+async def new_session(connection, home=None):
+    try:
+        if home is None:
+            home = os.path.expanduser("~")
+        path = default_layout_path(home)
+        try:
+            layout = load_layout(path)
+        except LayoutError as e:
+            return await _start_fail(connection, str(e))
+        if "start_argv" not in layout:
+            return await _start_fail(
+                connection,
+                "%s: has no start command; run `tidepool iterm` once in a "
+                "terminal first" % path,
+            )
+        exit_path = os.path.join(
+            os.path.dirname(path), EXIT_PREFIX + os.urandom(8).hex() + EXIT_SUFFIX
+        )
+        command = start_tab_command(layout["start_argv"], exit_path, layout.get("path"))
+        if command is None:
+            return await _start_fail(
+                connection, "the start command cannot be put in an iTerm2 command"
+            )
+        lwp = iterm2.LocalWriteOnlyProfile()
+        lwp.set_use_custom_command("Yes")
+        lwp.set_command(command)
+        lwp.set_close_sessions_on_end(False)
+        lwp.set_use_custom_tab_title(True)
+        lwp.set_custom_tab_title(START_TAB_TITLE)
+        app = await iterm2.async_get_app(connection)
+        _, window = await find_tidepool_window(app, layout["guid_prefix"])
+        parent = layout.get("parent_profile")
+        async with iterm2.SessionTerminationMonitor(connection) as mon:
+            # Subscribed before the tab exists, so a start that ends at once is seen.
+            try:
+                tab = await _open_start_tab(connection, window, parent, lwp)
+            except Exception as e:
+                if parent is None:
+                    return await _start_fail(connection, "could not open a tab: %s" % e)
+                say(
+                    "tidepool: new session: profile %s could not be used (%s); "
+                    "using the default profile" % (parent, e)
+                )
+                try:
+                    tab = await _open_start_tab(connection, window, None, lwp)
+                except Exception as e2:
+                    return await _start_fail(connection, "could not open a tab: %s" % e2)
+            session = None
+            if tab is not None:
+                session = tab.sessions[0]
+                while True:
+                    # No time limit: a first start may build images for minutes.
+                    if await mon.async_get() == session.session_id:
+                        break
+        status, problem = read_exit_file(exit_path)
+        close, message = start_outcome(status, problem)
+        say(message)
+        closed = False
+        refreshed = False
+        if close:
+            if session is not None:
+                try:
+                    await session.async_close(force=True)
+                    closed = True
+                except Exception as e:
+                    say("tidepool: new session: could not close its tab: %s" % e)
+            while _refresh["task"] is not None and not _refresh["task"].done():
+                await asyncio.wait([_refresh["task"]])
+            start_refresh(connection, home)
+            await _refresh["task"]
+            refreshed = True
+        return {"exit": status, "closed": closed, "refreshed": refreshed, "error": None}
+    except Exception as e:
+        return await _start_fail(connection, repr(e))
+
+
+def start_new(connection, home=None):
+    task = asyncio.ensure_future(new_session(connection, home))
+    _starts.add(task)
+    task.add_done_callback(_starts.discard)
+    return "started"
+
+
 def start_refresh(connection, home=None):
     task = _refresh["task"]
     if task is not None and not task.done():
@@ -387,7 +571,20 @@ async def daemon(connection):
     except Exception as e:
         say("tidepool: could not register tidepool_refresh(): %s" % e)
         return
+    @iterm2.RPC
+    async def tidepool_new():
+        return start_new(connection)
+
+    new_ok = True
+    try:
+        await tidepool_new.async_register(connection)
+    except Exception as e:
+        new_ok = False
+        say("tidepool: could not register tidepool_new(): %s" % e)
     say("tidepool: ready; bind a key to the script function tidepool_refresh()")
+    if new_ok:
+        say("tidepool: bind a key to the script function tidepool_new() to "
+            "start a session")
 
 
 if __name__ == "__main__":

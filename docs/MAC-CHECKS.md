@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), and T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session). They say so. They never edit `~/.sandy/tidepool.conf` in place, except T12, which moves it away and back. Commands use copies under `/tmp` where they need another config.
+**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S7 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`). They say so. They never edit `~/.sandy/tidepool.conf` in place, except T12, which moves it away and back, and S7, which adds one `match` line when you choose a group (remove that line afterwards). Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -559,6 +559,132 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 **If not:** Run `tidepool open --print -- HOST WORKSPACE PATH` with the tab's host, workspace and the clicked path, and report its output. Report whether a plain Cmd-click did nothing but Cmd-Option-click worked (tmux taking the click), and whether a path with a space or in backticks broke.
 
+## tidepool start
+
+`SCRATCH` is a new, empty folder on the host, such as `/home/YOU/dev/tp-scratch` (on a Mac host, `/Users/YOU/dev/tp-scratch`), made with `mkdir` first. After each check that starts a session, stop it on the host with `sandy --stop --workspace SCRATCH`.
+
+### S1. Start on a remote host
+
+**Source:** 10.S1
+
+**Run:**
+
+```sh
+ssh ALIAS mkdir -p /home/YOU/dev/tp-scratch
+tidepool start --no-group -- ALIAS /home/YOU/dev/tp-scratch
+echo $?
+tidepool list
+```
+
+**Expect:** `tidepool: ALIAS: starting /home/YOU/dev/tp-scratch; sandy's output follows`, then sandy's own output, then `tidepool: ALIAS: started /home/YOU/dev/tp-scratch; the session is ready to attach`, and `0` from `echo $?`. `tidepool list` shows the session.
+
+**If not:** Report the whole output, with the exit status and which line was the last one.
+
+### S2. Start on the local host
+
+**Source:** 10.S2
+
+**Run:**
+
+```sh
+mkdir -p /Users/YOU/dev/tp-scratch
+tidepool start --no-group -- LOCAL /Users/YOU/dev/tp-scratch
+echo $?
+```
+
+**Expect:** The same lines as S1 with `LOCAL`, and `0`. No ssh is involved: it also works with Remote Login switched off.
+
+**If not:** Report the whole output.
+
+### S3. An approval prompt over `ssh -t`
+
+**Source:** 10.S3
+
+**Run:**
+
+```sh
+ssh ALIAS 'mkdir -p /home/YOU/dev/tp-scratch2/.sandy'
+```
+
+Put a `Dockerfile` that starts with `FROM` sandy's base image (as sandy's documentation describes) in `/home/YOU/dev/tp-scratch2/.sandy/` on the host, then:
+
+```sh
+tidepool start --no-group -- ALIAS /home/YOU/dev/tp-scratch2
+```
+
+**Expect:** sandy's approval question appears in the terminal. Answer it; the start goes on (a build may take minutes) and ends with the `started` line and exit status 0.
+
+**If not:** Report what appeared instead of the question, and whether typing an answer had any effect.
+
+### S4. A workspace that does not exist
+
+**Source:** 10.S4
+
+**Run:**
+
+```sh
+tidepool start --no-group -- ALIAS /home/YOU/dev/does-not-exist
+echo $?
+ssh ALIAS ls -d /home/YOU/dev/does-not-exist
+```
+
+**Expect:** sandy's message, then `tidepool: ALIAS: sandy could not start /home/YOU/dev/does-not-exist (exit 1); ...`, and `1` from `echo $?`. The `ls` fails: nothing was created on the host.
+
+**If not:** Report the exit status and whether the folder exists.
+
+### S5. A refused workspace
+
+**Source:** 10.S5
+
+**Run:**
+
+```sh
+tidepool start --no-group -- ALIAS /home/YOU
+echo $?
+```
+
+**Expect:** sandy's refusal of the home folder, then `tidepool: ALIAS: sandy refused to start /home/YOU (exit 6) and left nothing running; ...`, and `6`.
+
+**If not:** Report the output and the exit status.
+
+### S6. Prompts and a group, on a copy of the config
+
+**Source:** 10.S6
+
+**Run:**
+
+```sh
+cp ~/.sandy/tidepool.conf /tmp/tp.conf
+tidepool start --config /tmp/tp.conf
+```
+
+Choose a host by number. At the workspace prompt type a relative path such as `dev/x` once, then `/home/YOU/dev/tp-scratch`, then choose a group by number. Afterwards:
+
+```sh
+echo $?
+diff ~/.sandy/tidepool.conf /tmp/tp.conf
+tidepool list --config /tmp/tp.conf
+```
+
+**Expect:** The relative path is refused (`not an absolute path: it must start with /`) and asked again. Exit status 0 and `tidepool: added /home/YOU/dev/tp-scratch to the match of [group G] in /tmp/tp.conf`. `diff` shows exactly one added line. `tidepool list` shows the session under `G`.
+
+**If not:** Report the diff and where `list` put the session. If the host is a Mac and the workspace is under `/tmp`, say so: sandy reports `/private/tmp/...`, so the added pattern does not match.
+
+### S7. The key
+
+**Source:** 10.S7
+
+**Run:**
+
+1. Settings > Keys > Key Bindings > `+`, pick an unused shortcut, action *Invoke Script Function*, function call `tidepool_new()`.
+2. Install the new `tidepool_tabs.py` as in I1 or I2, restart iTerm2, and run `tidepool iterm` once in a terminal (it records the start command).
+3. Press the key. In the tab titled `tidepool: new session` answer for a scratch workspace and a group. Choosing a group adds a `match` line to your real `~/.sandy/tidepool.conf`; remove it afterwards (or choose "none" to avoid it).
+4. Press the key again and give a folder that does not exist.
+
+**Expect:** (3) A tab titled `tidepool: new session` appears in tidepool's window and asks for the host. On success the tab closes by itself; the script console says `tidepool: new session: started; closing its tab and refreshing`, then the refresh lines, and the session's own tab appears in its group. (4) The tab stays open showing sandy's message and the exit-1 line, and the console says `tidepool start exited with status 1; its tab is left open`.
+
+**If not:** Record whether the tab closed by itself on the failure (`Close Sessions On End` not honoured), what the console says, and the iTerm2 version.
+
 ## Results
 
 | Check | Result |
@@ -601,3 +727,10 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 | T15 | |
 | T16 | |
 | F1 | |
+| S1 | |
+| S2 | |
+| S3 | |
+| S4 | |
+| S5 | |
+| S6 | |
+| S7 | |
