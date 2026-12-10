@@ -1,10 +1,12 @@
 # tidepool
 
+<p align="center"><img src="images/Tidepool.png" alt="tidepool mascot: an octopus gathering three hermit-crab shells, each with a terminal prompt, in a tide pool" width="320"></p>
+
 See every [sandy](https://github.com/rappdw/sandy) session on every machine you run it on, and get into any of them in one step.
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-tidepool runs on your Mac and uses your own SSH configuration and keys. It needs only SSH access and sandy on each host; nothing is installed on the hosts. It never starts or stops sessions.
+tidepool runs on your Mac and uses your own SSH configuration and keys. It needs only SSH access and sandy on each host; nothing is installed on the hosts. It can start a session for you (`tidepool start`) but never stops one.
 
 **Read [The last attach wins](#the-last-attach-wins) before you open a session you are using elsewhere.**
 
