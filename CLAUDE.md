@@ -18,7 +18,7 @@
 
 ## The one rule: tidepool is a consumer of sandy
 
-- **Use only sandy's published contracts:** `sandy --print-state light` (JSON), `sandy --print-version`, and `sandy --attach --workspace PATH` with its exit codes. Nothing else under `~/.sandy` is stable. Never read sandbox directories, labels or files directly, and never copy code out of sandy.
+- **Use only sandy's published contracts:** `sandy --print-state light` (JSON), `sandy --print-version`, `sandy --attach --workspace PATH` with its exit codes, and `sandy --start --workspace PATH` with its exit codes (D28). Nothing else under `~/.sandy` is stable. Never read sandbox directories, labels or files directly, and never copy code out of sandy.
 - **Missing data is negotiated with sandy** (`docs/DESIGN.md` D2). If tidepool needs something sandy doesn't publish, propose a generic addition to sandy's contracts and use it only once sandy publishes it. Do not scrape it some other way. Sandy accepts only fields that would make sense to an unrelated second consumer, so describe the need without naming tidepool's internals. Inside the `/step` loop the negotiation is not done by a step: the step stops and brings the need to the operator, who negotiates it (or asks a session to) with sandy's maintainers.
 - **tidepool's own config file is `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf`** (D20). That is the only path under sandy's home tidepool touches, and only on the machine running tidepool.
 - **Sandy stays single-host.** All multi-host logic (host lists, SSH, merging, reconnecting) lives here.
