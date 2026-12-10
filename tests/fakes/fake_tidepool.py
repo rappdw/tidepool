@@ -2,7 +2,8 @@
 
 Run as `python fake_tidepool.py ARGS...`. Standard library only; 3.9 syntax.
 Behaviour comes from environment variables: FAKE_TIDEPOOL_LOG (required),
-FAKE_TIDEPOOL_WAIT_FOR, FAKE_TIDEPOOL_STDERR, FAKE_TIDEPOOL_SIGNAL,
+FAKE_TIDEPOOL_WAIT_FOR, FAKE_TIDEPOOL_WAIT_ONLY (wait only when the first
+argument is this), FAKE_TIDEPOOL_STDERR, FAKE_TIDEPOOL_SIGNAL,
 FAKE_TIDEPOOL_EXIT. It writes no layout. Not a test module.
 """
 
@@ -26,7 +27,8 @@ os.write(fd, (json.dumps(record) + "\n").encode("utf-8"))
 os.close(fd)
 
 wait_for = os.environ.get("FAKE_TIDEPOOL_WAIT_FOR")
-if wait_for:
+only = os.environ.get("FAKE_TIDEPOOL_WAIT_ONLY")
+if wait_for and (not only or sys.argv[1:2] == [only]):
     while not os.path.exists(wait_for):
         time.sleep(0.02)
 text = os.environ.get("FAKE_TIDEPOOL_STDERR")

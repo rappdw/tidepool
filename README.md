@@ -152,8 +152,8 @@ One-time setup, in order:
    cp tidepool/iterm_tabs.py ~/Library/Application\ Support/iTerm2/Scripts/AutoLaunch/tidepool_tabs.py
    ```
 
-   Remove any earlier copy at `~/Library/Application Support/iTerm2/Scripts/tidepool_tabs.py` (two copies clash over the function name; the installer warns about one). Restart iTerm2 (or start the script from Scripts > AutoLaunch > `tidepool_tabs.py`). Scripts > Manage > Console then says `tidepool: ready; bind a key to the script function tidepool_refresh()`. Starting the script opens nothing.
-4. Bind a key by hand (tidepool cannot write iTerm2's key bindings): Settings > Keys > Key Bindings > `+`, pick an unused shortcut, action *Invoke Script Function*, function call `tidepool_refresh()`.
+   Remove any earlier copy at `~/Library/Application Support/iTerm2/Scripts/tidepool_tabs.py` (two copies clash over the function name; the installer warns about one). Restart iTerm2 (or start the script from Scripts > AutoLaunch > `tidepool_tabs.py`). Scripts > Manage > Console then says `tidepool: ready; bind a key to the script function tidepool_refresh()`, and on a second line `tidepool: bind a key to the script function tidepool_new() to start a session`. Starting the script opens nothing.
+4. Bind a key by hand (tidepool cannot write iTerm2's key bindings): Settings > Keys > Key Bindings > `+`, pick an unused shortcut, action *Invoke Script Function*, function call `tidepool_refresh()`. Optionally bind a second key the same way to `tidepool_new()`, which starts a session (see "Start a session" below).
 
 Press the key. It opens one window with a tab for each session, in tab groups. Each tab shows the session's details and attaches only when you press Enter. Press the key again whenever sessions start or end.
 
@@ -230,6 +230,51 @@ Press Enter to attach, or Ctrl-D to leave.
 - **When it stops.** sandy's exit 0 (the session ended) and 3 (you detached; the session is still running) stop it, and 4 (no such session) stops it with a message that the session is gone. Anything else, including ssh's 255, retries. tidepool exits with sandy's status; 2 for a usage or configuration error, an unknown host or a relative workspace; 127 when ssh (or the local sandy) cannot be started.
 - **ssh options.** tidepool passes `ServerAliveInterval=15`, `ServerAliveCountMax=3` and `ConnectTimeout=15` on the command line, which take precedence over the same settings in `~/.ssh/config`.
 
+## Start a session
+
+`tidepool start` starts a sandy session on one of your hosts, so you do not have to leave tidepool for a shell on that host:
+
+```sh
+tidepool start
+tidepool start --group sandy -- host-a /home/user/dev/tidepool
+tidepool start --no-group -- mac /Users/user/dev/scratch
+```
+
+The usage is `tidepool start [--config PATH] [--group GROUP | --no-group] [--] [HOST [WORKSPACE]]`. Anything you do not give, tidepool asks for on the terminal, in this order:
+
+1. **The host**, from a numbered list of the hosts in your config file (answer with the number or the alias).
+2. **The workspace**, an absolute path on that host. A relative path, or one with a `.` or `..` part, is refused and asked again. tidepool does not check that the folder exists; sandy does (see below).
+3. **The group**, from a numbered list: 1 is "by the match rules" (the default; the list shows the group they give for this workspace), 2 is "none", and then each group in your config. It is asked only when you have groups in your config and gave neither `--group` nor `--no-group`.
+
+Without a terminal tidepool asks nothing: a missing host or workspace is an error (exit 2), and a missing group choice means "by the match rules". Ctrl-D at a prompt (or Ctrl-C) cancels with nothing started (exit 130). Put a lone double dash before `HOST` and `WORKSPACE`, as in `tidepool start -- HOST WORKSPACE`, so neither can be read as an option.
+
+tidepool then runs `sandy --start --workspace WORKSPACE` on the host: over `ssh -t` for a remote host, or directly for a `local = yes` host. **sandy's own output and questions appear in your terminal as they are**: a first start may build an image for several minutes and may ask you to approve a Dockerfile or other workspace settings; answer there. tidepool prints one line before it starts and one after, and exits with sandy's status.
+
+| Exit | Meaning and what to do |
+|---|---|
+| `0` | Started; the session is ready to attach. |
+| `1` | sandy could not start it. Read its message: check that the folder exists on the host and that Docker is running there. |
+| `6` | sandy refused to start it and left nothing running: an approval you did not give, a refused workspace (a home folder), or an agent login that is missing (run `sandy --login AGENT` on the host). |
+| `7` | The session is crash-looping; see sandy's message. |
+| `8` | sandy timed out. The session may still be running: check with `tidepool list` before starting it again. |
+| `9` | The named Claude session did not come up. Its container is left running: attach to it to see why. |
+| `255` | ssh could not connect or authenticate (remote hosts). Check that `ssh HOST` works in a terminal. |
+| `127` | ssh, or the local sandy, could not be run. For a remote host this is also what ssh reports when sandy is not at the configured path: set `sandy = PATH` in the `[host]` section. |
+| `128 + N` | ssh or sandy was killed by signal N. Anything already started keeps running, and starting again is safe. |
+| `2` | A usage or configuration error, an unknown host or group, an unusable workspace, or a group that cannot take the workspace. Nothing was started. |
+| `130` | Cancelled at a prompt. Nothing was started. |
+
+A workspace folder that does not exist is refused by sandy (exit 1); tidepool never creates it. Interrupting with Ctrl-C reaches sandy, and whatever it had already started keeps running; running `tidepool start` again is safe.
+
+**Groups.** When the start succeeds (exit 0) and you chose a group, tidepool adds the workspace's full path as one more line of that group's `match` in `tidepool.conf`, so `tidepool list` and the iTerm2 tabs put the session there. The rest of the file stays byte for byte as it was: the new line goes after the group's last `match` line, indented like a continuation line, or, for a group with no `match`, a `match = PATH` line directly under its `[group]` line. The file is read again after the start (you may have edited it during a long build), the edit is checked with tidepool's own parser and matcher before it is written, and it is replaced atomically; a symbolic link is followed and stays a link. Choosing "by the match rules" or "none" writes nothing, and tidepool says which group the rules give. Two cases are refused, **before** sandy runs (with `--group`, exit 2; at the prompt, the group is asked again), because the session would not end up where you chose:
+
+- An earlier group's patterns already match the path, so the session would stay in that group. Move your group above it in the file, or choose the earlier group.
+- The path contains `*`, `?` or `[`, which a match pattern would read as wildcards. Add a pattern for it to the group by hand.
+
+If the group already matches the path, the file is not changed. Placing a session in a group is a write to your config file, the only time tidepool writes it.
+
+**In iTerm2**, the key bound to `tidepool_new()` opens a tab in the tidepool window that runs `tidepool start` and asks the same questions. Run `tidepool iterm` once after updating (it records the start command in the tab layout) and copy the script again, as in step 3 above. When the start succeeds, the tab closes by itself and a refresh gives the new session its own tab, in its group. When it fails, the tab stays open with the output so you can read it, and the script console says why.
+
 ## The last attach wins
 
 Sandy allows one attached client per session, and the last attach wins. So **opening a session from tidepool displaces any client already attached to it**, such as a terminal you left open: pressing Enter in a tidepool tab, or running `tidepool attach`, does it. There is no mirroring and no confirmation beyond the Enter at the placeholder. The displaced client is detached; the session keeps running.
@@ -259,7 +304,7 @@ Each host problem is one stderr line that starts with the host alias and a kind.
 
 ## Not planned
 
-- Starting or stopping sessions. Use `sandy --start` and `sandy --stop` on the host.
+- Stopping sessions. Use `sandy --stop` on the host.
 - Moving a session between hosts. A session stays on the host that started it.
 
 ## Development

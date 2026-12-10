@@ -60,12 +60,14 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
                                                                 └► ssh -t retry loop around sandy --attach
 ```
 
+`tidepool start` (3.8) is outside this flow: it runs `sandy --start` on one host and, for a chosen group, adds one line to the configuration file.
+
 - **gather**: runs one SSH command per host (for the local host, D27, sandy itself with no SSH). A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
 - **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format, versioned from day one, since later front ends will read it.
 - **renderers**: read only the merged document. iTerm2 is first; a tmux picker pane and a sandy-ui tree view are possible later.
 - **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2, over `ssh -t` for a remote host and with sandy run directly for the local host (D27). It lives in tidepool, not in each profile, so the policy is in one place and testable. Its command line is a contract with the renderers (3.3).
 
-**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`. Tests live in `tests/`, fixtures in `tests/fixtures/`.
+**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`, `open`, `start`. Tests live in `tests/`, fixtures in `tests/fixtures/`.
 
 **What a session entry shows.** At least: host, workspace (short and full path), agents, whether anyone is attached (`attached_clients`), and when it started. `null` from sandy means unknown and is shown as unknown. Live status (agent working versus waiting on you) is the part of herder's list Dan liked; `--print-state` does not report it today (open question 4).
 
@@ -124,7 +126,7 @@ The core's output, and the only thing renderers read (D9). `tidepool/merge.py` b
 
 ### 3.2 The configuration file (`tidepool.conf`)
 
-Written with step 03, 2026-12-07. Location: `--config PATH` if given; else the environment variable `TIDEPOOL_CONFIG` if set and non-empty; else, per D20, `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (an empty `SANDY_HOME` counts as unset). INI, read with `configparser` (no interpolation; full-line comments start with `#` or `;`; no inline comments). Later steps add sections and keys additively; step 05 added `display_name` and the `[group PATH]` sections (second example below, rules in 3.4).
+Written with step 03, 2026-12-07. Location: `--config PATH` if given; else the environment variable `TIDEPOOL_CONFIG` if set and non-empty; else, per D20, `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (an empty `SANDY_HOME` counts as unset). INI, read with `configparser` (no interpolation; full-line comments start with `#` or `;`; no inline comments). `tidepool start` may add one `match` line to a group (3.8): the only time tidepool writes the file. Later steps add sections and keys additively; step 05 added `display_name` and the `[group PATH]` sections (second example below, rules in 3.4).
 
 ```ini
 [tidepool]
@@ -261,6 +263,8 @@ The `tidepool` at the head of `Command` is `--tidepool-command CMD` (split with 
 
 `path` (added 2026-12-09; additive): the `RUNPATH` of the profiles' `Command` (above), when there is one; a non-empty string. The script runs the refresh with it as `PATH` and as `TIDEPOOL_PATH`, so a refresh from the key finds what the terminal run found. `tidepool iterm` records `TIDEPOOL_PATH` when it is set and not empty, else `PATH`: by the time it runs, `PATH` may have gained a launcher's folders (pyenv's `python3` puts its own first), and recording that would let `PATH` grow with every refresh. Found on Dan's Mac, 2026-12-09: a refresh from the key by the script loaded before the update recorded iTerm2's bare `PATH`.
 
+`parent_profile` and `start_argv` (added with step 10; additive, `layout_version` stays 1), written after `path` and before `refresh_argv`, which stays the last key. `parent_profile`: a non-empty string, the `[iterm]` `parent_profile` (3.2), present only when it is configured; the new-session tab (below) is built on it. `start_argv`: a non-empty list of non-empty strings, the `tidepool` command the profiles use, then `start`, then `--config=PATH` when `refresh_argv` has one. It is absent from layouts written before step 10, and `tidepool_new()` then fails with "run `tidepool iterm` once in a terminal first". The script refuses a present `start_argv` that is not such a list, or a present `parent_profile` that is not a non-empty string.
+
 `refresh_argv` (added with step 07; additive, so `layout_version` stays 1): a non-empty list of strings, the command the iTerm2 script runs to refresh (below). `tidepool iterm` writes it as the last key; it is absent from layouts written before step 07, and a consumer that meets such a layout treats the refresh command as unknown. It is the `tidepool` command the profiles use (`--tidepool-command`, else the default above), then `iterm`, then, in this order and only when they applied to the run that wrote it: `--config=PATH` (as for profiles: given by `--config` or `TIDEPOOL_CONFIG`, made absolute), `--display-name=MODE` (given on the command line), `--profiles-dir=DIR`, `--state-dir=DIR` (each given on the command line, made absolute) and `--tidepool-command=CMD` (given on the command line, as written). So a refresh repeats the run that wrote the layout. The script runs it without a shell.
 
 **The iTerm2 script** (`tidepool_tabs.py` in iTerm2's `Scripts/AutoLaunch` folder since step 07, copied there by the installer since step 08, 3.6; see *Refresh* below). Applying the layout means: read `$HOME/Library/Application Support/tidepool/iterm-layout.json`, refuse a `layout_version` other than 1, and (operator, 2026-12-08):
@@ -283,6 +287,14 @@ Tabs are created by profile GUID where the `iterm2` module and iTerm2 support it
 6. Applies the layout (steps 1–5 above) and prints the same summary line as applying it once.
 
 A failed refresh prints `tidepool: refresh failed: MESSAGE` to the console and shows an iTerm2 alert titled `tidepool refresh failed` with the message (for a non-zero exit, the status and the last 10 lines of its error output). Hosts that did not answer are not a failure and show no alert.
+
+**New session** (step 10, D28). The script also registers `tidepool_new()` (`@iterm2.RPC`, no arguments) after `tidepool_refresh()`, and after its ready line prints `tidepool: bind a key to the script function tidepool_new() to start a session`. If registering it fails, the script prints `tidepool: could not register tidepool_new(): E` and goes on with the refresh. Each invocation returns at once and runs in the background; several may run together, each with its own tab:
+
+1. Reads `start_argv` from the layout (a layout without it fails: see above) and chooses an exit-status file `start-RANDOM.exit` in the layout's folder.
+2. Opens a tab in the tidepool window (a new window if there is none), built on the layout's `parent_profile` (the default profile if it is absent, or if iTerm2 will not use it, which the console says), with customizations: `Custom Command` `Yes`; `Command` `[/usr/bin/env PATH=RUNPATH] /bin/sh -c 'START_ARGV; echo $? > FILE'` (iTerm2 runs the words directly with no shell, found in `PTYSession.m` `computeArgvForCommand:`, so the status needs an explicit `sh -c`; quoted and escaped as in the profiles' `Command`, and refused if it would hold a control character or `$$`); `Close Sessions On End` `false`, because the operator's default profile may close the tab when its program ends (`PTYSession.m` `brokenPipeWithError:`, `KEY_SESSION_END_ACTION`); and the tab title `tidepool: new session`. The API calls are `Window.async_create_tab(profile=..., profile_customizations=...)` and `iterm2.LocalWriteOnlyProfile` (iTerm2 Python API 0.26, read 2026-12-09).
+3. Subscribes to session terminations (`iterm2.SessionTerminationMonitor`) **before** creating the tab, so a start that ends at once is not missed, and waits for the termination of that tab's session id, ignoring others. There is no time limit: a first start may build images for many minutes.
+4. Reads and removes the status file. `0` closes the tab (`Session.async_close`, forced), waits for a refresh still running, and runs a fresh one, so the new session gets its own tab in its group; the console says `tidepool: new session: started; closing its tab and refreshing`. Any other status, or no status written (the file missing, unreadable or not a number from 0 to 255), leaves the tab open with its output, and the console says why (`tidepool start exited with status N; its tab is left open`, or the reason the status is missing).
+5. A failure before the tab exists (no `start_argv`, an unusable command, no tab could be opened) prints `tidepool: new session failed: MESSAGE` and shows an iTerm2 alert titled `tidepool new session failed`.
 
 **One refresh at a time.** `tidepool iterm`, however it is started, holds an exclusive lock (`fcntl.flock`) on the file `STATE.lock` beside the state folder (default `$HOME/Library/Application Support/tidepool.lock`: outside the state folder so a run that fails before writing leaves that folder untouched, and outside iTerm2's folders) from after its options and configuration are checked until it has written its files. A second run that finds the lock held prints `tidepool: iterm: another refresh is running; waiting for it to finish` on stderr once, waits, then does a full refresh of its own. The lock is released when the process ends, however it ends; the file is never removed. Ctrl-C while waiting exits 130.
 
@@ -341,6 +353,43 @@ It never creates, changes or removes `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf`
 - **Documents** (added 2026-12-09, at Dan's request): on the local host, after checking the file exists (exit 1 if not), a path whose extension (any case) is a Word, PowerPoint or Excel one (`.doc`, `.docx`, `.docm`, `.dot`, `.dotx`, `.dotm`, `.rtf`, `.ppt`, `.pptx`, `.pptm`, `.pps`, `.ppsx`, `.pot`, `.potx`, `.xls`, `.xlsx`, `.xlsm`, `.xlsb`, `.xlt`, `.xltx`), or `.pdf`, `.pages`, `.numbers`, `.key`, `.odt`, `.ods`, `.odp`, is opened with `/usr/bin/open PATH`, the app macOS uses for that type; the position is ignored, and `code` is not needed. Every other file goes to VS Code. A document on a remote host also goes to VS Code, since the file is not on the Mac.
 - **VS Code:** `code -g PATH[:LINE[:COLUMN]]` for the local host, after checking the file exists (exit 1 if not); for a remote host `code --remote ssh-remote+HOST -g PATH[:LINE[:COLUMN]]`, which uses the same SSH alias, so VS Code's Remote-SSH reads the same `~/.ssh/config`. The file is not checked on a remote host. `code` is looked up on `PATH` (the profile carries `RUNPATH`), then at `/usr/local/bin/code`, `/opt/homebrew/bin/code` and inside `/Applications/Visual Studio Code.app`; if none is there, exit 1 with how to install it. `--print` prints the command instead of running it.
 - Exit status: `code`'s, or 1 as above, or 2 for a configuration error, an unknown host or a relative `WORKSPACE`. Messages go to stderr, which iTerm2 does not show.
+
+### 3.8 `tidepool start`
+
+Written with step 10, 2026-12-09 (D27, D28, `docs/SANDY-CONTRACTS.md` section 2a). `tidepool/start.py` asks and runs; `tidepool/confedit.py` places a workspace in a group.
+
+```
+tidepool start [--config PATH] [--group GROUP | --no-group] [--] [HOST [WORKSPACE]]
+```
+
+**Arguments, in order, before anything runs.** The configuration must load (else exit 2). `--group` must name a configured group. `HOST` must be a configured alias. `WORKSPACE` must be absolute, with no control character and no `.` or `..` part (the pattern added for a group must match the path sandy reports, and a path with `..` would not); it is then normalised (trailing and repeated `/` dropped), and the normalised path is what sandy receives and what the configuration gets. "A terminal" means standard input is a terminal. Without one, a missing `HOST` or `WORKSPACE` is exit 2 with nothing written to standard output; a missing group choice means the match rules. With one, tidepool asks for what is missing: the host, the workspace, then the group (last, because its first item shows the group the rules give for that workspace). Prompts are read one byte at a time up to the newline, never past it, so what you type ahead stays in the terminal for sandy's own prompt. A chosen group is checked by `plan_placement` (below) and, when it is `earlier` or `glob`, refused before sandy runs: exit 2 with `--group`, asked again at the prompt. (Operator, 2026-12-10: a group that cannot take the workspace is refused before the start, because in iTerm2 the tab closes on success and a message printed afterwards would never be seen.)
+
+**Running.** `ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=15 ALIAS '~/.local/bin/sandy --start --workspace WS'` (WS quoted for the remote shell; the sandy path as configured), or sandy directly for the local host. The terminal is inherited, so sandy's output and prompts reach it untouched and tidepool reads none of it; Ctrl-C reaches the child, and tidepool waits for its real status. tidepool prints `tidepool: A: starting W; sandy's output follows` before and one line after. Only the exit codes `0`, `1`, `6`, `7`, `8` and `9` of `--start` are used (SANDY-CONTRACTS 2a), plus ssh's `255` and `127`.
+
+| Status | Line (stderr) |
+|---|---|
+| `0` | `started W; the session is ready to attach` |
+| `1` | `sandy could not start W (exit 1); see its message above: check that the folder exists on A and that Docker is running there` |
+| `6` | `sandy refused to start W (exit 6) and left nothing running; its message above names the cause, ...` |
+| `7` | `the session for W is crash-looping (exit 7); see sandy's message above` |
+| `8` | `sandy timed out starting W (exit 8); the session may still be running: check with tidepool list before starting it again` |
+| `9` | `the named Claude session for W did not come up (exit 9); its container is left running: attach to it to see why` |
+| `255`, remote | `ssh could not connect or authenticate (exit 255); check that ssh A works in a terminal` |
+| `127`, remote | `ssh exited with status 127: is sandy at SANDY on A? (set sandy = PATH in [host A])` |
+| `-N` | `ssh (sandy, for the local host) was killed by signal N; anything already started on A keeps running, and starting again is safe` |
+| other | `the start exited with status RC; see the message above` |
+
+**Exit status.** sandy's status (ssh's 255 for a failed connection) once a start has run; `128 + N` if the child died on signal N; `2` for a usage or configuration error, an unknown host or group, an unusable workspace, a missing host or workspace without a terminal, or a group that cannot take the workspace (nothing started in any of these); `127` when ssh, or the local sandy, cannot be run; `130` when cancelled at a prompt (end of input or Ctrl-C), nothing started. A workspace that does not exist is refused by sandy itself (`--start` exit 1, contract 2a); tidepool neither checks nor creates it.
+
+**Placing the workspace in a group.** After exit 0 only, and only for a chosen group (the rules and "none" write nothing; tidepool prints which group the rules give). The configuration is read again, since it may have changed during a long build. `plan_placement` finds the first group whose patterns match the workspace (the matcher of 3.4): an earlier group than the chosen one means `earlier` (written nothing; the message names both groups); the chosen group itself means `already` (nothing to add); otherwise a path with `*`, `?` or `[` means `glob` (a pattern would read them as wildcards), and any other means `add`. `add` is one new line:
+
+- the group has a `match`: directly after its last line (the key line or its last continuation line; blank and comment lines after it are not part of the value), indented like that continuation line, or, if only the key line exists, by the key line's indentation plus eight spaces;
+- the group has none: `match = PATH` directly under its `[group]` line;
+- the pattern is the normalised path with every white-space character written `?` (a `match` value is split on white space).
+
+The rest of the file is the same bytes (line endings, comments, order), except that a final newline is added first if the file had none. The edit is checked before it is written: both texts are parsed with tidepool's own parser, and it is refused unless the only difference is the pattern appended to that group and the matcher then puts the workspace in it. The file is locked (`flock` on the file itself; no lock file, since D20 allows tidepool only this one path under sandy's home), re-read under the lock, and replaced by a rename of a temporary file in its folder, keeping its mode; a symbolic link is followed and stays a link. A failure prints `C not changed` and the start still exits `0`.
+
+**Known limits.** A workspace that sandy reaches through a symbolic link (on a Mac, `/tmp` is `/private/tmp`) is reported by sandy at its resolved path, so the added pattern does not match it; the Mac check S6 shows this. Fixing it would need sandy to report the resolved path at `--start` (D2), which is not planned.
 
 ## 4. Known limits
 

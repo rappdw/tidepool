@@ -7,6 +7,8 @@ the three ``api_mode`` variants of ``profile_guid`` support. Not a test module.
 import asyncio
 import inspect
 import json
+import shlex
+import subprocess
 import types
 
 
@@ -36,9 +38,39 @@ class FakeProfile:
         self.original_guid = original_guid
 
 
+class LocalWriteOnlyProfile:
+    """Stores what the setters write, as {iTerm2 key: python value}."""
+
+    def __init__(self):
+        self.values = {}
+
+    def set_use_custom_command(self, value):
+        self.values["Custom Command"] = value
+
+    def set_command(self, value):
+        self.values["Command"] = value
+
+    def set_close_sessions_on_end(self, value):
+        self.values["Close Sessions On End"] = value
+
+    def set_use_custom_tab_title(self, value):
+        self.values["Use Custom Tab Title"] = value
+
+    def set_custom_tab_title(self, value):
+        self.values["Custom Tab Title"] = value
+
+
 class FakeSession:
     def __init__(self, world, session_id, profile):
         self.world, self.session_id, self.profile = world, session_id, profile
+        self.tab = None
+
+    async def async_close(self, force=False):
+        self.world.calls.append(("close_session", self.session_id, force))
+        tab = self.tab
+        if tab is not None and tab.window is not None:
+            if tab in tab.window.tabs:
+                tab.window.tabs.remove(tab)
 
     async def async_get_profile(self):
         self.world.calls.append(("get_profile", self.session_id))
@@ -57,6 +89,12 @@ class FakeTab:
         self.world, self.tab_id = world, tab_id
         self.sessions = [session]
         self.tab_group = None
+        self.window = None
+        session.tab = self
+
+    @property
+    def current_session(self):
+        return self.sessions[0]
 
     async def async_add_to_tab_group(self, group):
         self.world.calls.append(("add_to_tab_group", self.tab_id, group.group_id))
@@ -89,22 +127,23 @@ class FakeWindow:
     def _resolve(self, kw):
         self.world.check_fetched()
         self.world.check_mode(kw)
-        guid = kw.get("profile_guid")
-        if guid is None:
-            name = kw.get("profile")
-            guid = next(
-                (g for g, n in self.world.known_profiles.items() if n == name), None
-            )
-        if guid is None or guid not in self.world.known_profiles:
-            raise CreateTabException("unknown profile")
-        return guid
+        return self.world.resolve_profile(kw)
 
     async def async_create_tab(self, **kw):
         guid = self._resolve(kw)
-        self.world.calls.append(("create_tab", self.window_id, dict(kw)))
+        custom = kw.get("profile_customizations")
+        if custom is not None:
+            self.world.calls.append(
+                ("create_tab", self.window_id,
+                 {"profile": kw.get("profile"), "customizations": dict(custom.values)})
+            )
+        else:
+            self.world.calls.append(("create_tab", self.window_id, dict(kw)))
         if guid in self.world.ended_guids:
             return None
-        return self.world.new_tab(self, guid)
+        tab = self.world.new_tab(self, guid)
+        self.world.maybe_run(tab, custom)
+        return tab
 
     async def async_create_tab_group(self, name, tabs, color=None):
         self.world.check_fetched()
@@ -132,8 +171,52 @@ class World:
         self.load_after = 0
         self.queries = 0
         self.register_error = None
+        self.register_error_for = None   # a function name; None means every one
         self.query_error = None
         self.alert_error = None
+        self.monitors = []
+        self.run_commands = False
+        self.other_profiles = set()
+        self.command_output = None
+        self.processes = []
+
+    def resolve_profile(self, kw):
+        guid = kw.get("profile_guid")
+        name = kw.get("profile")
+        if guid is None and name is None:
+            return "default-profile"
+        if guid is None:
+            if name in self.other_profiles:
+                return "other-" + name
+            guid = next((g for g, n in self.known_profiles.items() if n == name), None)
+        if guid is None or guid not in self.known_profiles:
+            raise CreateTabException("INVALID_PROFILE_NAME")
+        return guid
+
+    def terminate(self, session_id):
+        for q in list(self.monitors):
+            q.put_nowait(session_id)
+
+    def maybe_run(self, tab, custom):
+        """Really run the tab's Command, then report its session as terminated."""
+        if not self.run_commands or custom is None or "Command" not in custom.values:
+            return
+        argv = shlex.split(custom.values["Command"].replace("\\\\", "\\"))
+        out = self.command_output
+        proc = subprocess.Popen(
+            argv, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL if out is None else out,
+            stderr=subprocess.DEVNULL if out is None else out,
+        )
+        self.processes.append(proc)
+        sid = tab.sessions[0].session_id
+
+        async def watch():
+            while proc.poll() is None:
+                await asyncio.sleep(0.01)
+            self.terminate(sid)
+
+        asyncio.ensure_future(watch())
 
     def sync_profiles(self):
         with open(self.profiles_file, "r", encoding="utf-8") as f:
@@ -165,6 +248,7 @@ class World:
         )
         tab = FakeTab(self, self._id("T"), session)
         tab.tab_group = group
+        tab.window = window
         window.tabs.append(tab)
         return tab
 
@@ -200,17 +284,21 @@ def make_fake_iterm2(world):
         async def async_create(connection, **kw):
             world.check_fetched()
             world.check_mode(kw)
-            guid = kw.get("profile_guid")
-            if guid is None:
-                name = kw.get("profile")
-                guid = next((g for g, n in world.known_profiles.items() if n == name), None)
-            if guid is None or guid not in world.known_profiles:
-                raise CreateTabException("unknown profile")
-            world.calls.append(("Window.async_create", dict(kw)))
+            guid = world.resolve_profile(kw)
+            custom = kw.get("profile_customizations")
+            if custom is not None:
+                world.calls.append(
+                    ("Window.async_create",
+                     {"profile": kw.get("profile"),
+                      "customizations": dict(custom.values)})
+                )
+            else:
+                world.calls.append(("Window.async_create", dict(kw)))
             if guid in world.ended_guids:
                 return None
             w = world.add_window()
-            world.new_tab(w, guid)
+            tab = world.new_tab(w, guid)
+            world.maybe_run(tab, custom)
             return w
 
     def run_until_complete(coro):
@@ -220,7 +308,8 @@ def make_fake_iterm2(world):
 
     def RPC(func):
         async def async_register(connection, timeout=None):
-            if world.register_error is not None:
+            if world.register_error is not None and world.register_error_for in (
+                    None, func.__name__):
                 raise world.register_error
             world.calls.append(
                 ("register", func.__name__,
@@ -256,6 +345,26 @@ def make_fake_iterm2(world):
             world.calls.append(("alert", self.title, self.subtitle))
             return 1000
 
+    class SessionTerminationMonitor:
+        def __init__(self, connection):
+            self.queue = None
+
+        async def __aenter__(self):
+            world.calls.append(("monitor_enter",))
+            self.queue = asyncio.Queue()
+            world.monitors.append(self.queue)
+            return self
+
+        async def async_get(self):
+            return await self.queue.get()
+
+        async def __aexit__(self, *exc):
+            world.calls.append(("monitor_exit",))
+            world.monitors.remove(self.queue)
+            return False
+
+    mod.SessionTerminationMonitor = SessionTerminationMonitor
+    mod.LocalWriteOnlyProfile = LocalWriteOnlyProfile
     mod.async_get_app = async_get_app
     mod.Window = Window
     mod.RPC = RPC

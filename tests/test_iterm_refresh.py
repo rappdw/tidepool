@@ -259,7 +259,8 @@ class DaemonTest(Base):
 
     def test_registers_function(self):
         self.run_daemon(self.noop)
-        self.assertEqual(self.world.calls, [("register", "tidepool_refresh", [], None)])
+        self.assertEqual(self.world.calls, [("register", "tidepool_refresh", [], None),
+                                            ("register", "tidepool_new", [], None)])
         self.assertIn("tidepool: ready; bind a key to the script function "
                       "tidepool_refresh()", self.out.getvalue())
         self.assertEqual(self.window_calls(), [])

@@ -169,6 +169,15 @@ def refresh_argv(
     return argv
 
 
+def start_argv(tidepool_command: Sequence[str],
+               config_path: Optional[str] = None) -> List[str]:
+    """The command the new-session tab runs (layout `start_argv`)."""
+    argv = list(tidepool_command) + ["start"]
+    if config_path:
+        argv.append("--config=" + config_path)
+    return argv
+
+
 def render_iterm(
     document: Mapping[str, Any],
     *,
@@ -177,6 +186,7 @@ def render_iterm(
     refresh_argv: Optional[Sequence[str]] = None,
     path_env: Optional[str] = None,
     parent_profile: Optional[str] = None,
+    start_argv: Optional[Sequence[str]] = None,
 ) -> Rendered:
     path_env = usable_path(path_env)
     version = document.get("schema_version")
@@ -280,6 +290,10 @@ def render_iterm(
     }
     if path_env is not None:
         layout["path"] = path_env
+    if parent_profile:
+        layout["parent_profile"] = parent_profile
+    if start_argv is not None:
+        layout["start_argv"] = list(start_argv)
     if refresh_argv is not None:
         layout["refresh_argv"] = list(refresh_argv)
     return Rendered({"Profiles": profiles}, layout, skipped)
