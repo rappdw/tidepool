@@ -25,7 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh | 
 tidepool --version
 ```
 
-**Expect:** Lines `tidepool: installing from https://github.com/rappdw/tidepool/archive/build.tar.gz`, `tidepool: using Python 3.x.y at /usr/bin/python3` (or Homebrew's), `tidepool: installed tidepool 0.9.0 at /Users/YOU/.local/bin/tidepool` (`updated` on a re-run), a line about the iTerm2 script (`installed the iTerm2 script at .../Scripts/AutoLaunch/tidepool_tabs.py; ...`, or `iTerm2 not found ...`), a line about the config, and `tidepool: next: run tidepool iterm once, ...`. Exit status 0. Then `tidepool 0.9.0`.
+**Expect:** Lines `tidepool: installing from https://github.com/rappdw/tidepool/archive/build.tar.gz`, `tidepool: using Python 3.x.y at /usr/bin/python3` (or Homebrew's), `tidepool: installed tidepool 0.10.0 at /Users/YOU/.local/bin/tidepool` (`updated` on a re-run), a line about the iTerm2 script (`installed the iTerm2 script at .../Scripts/AutoLaunch/tidepool_tabs.py; ...`, or `iTerm2 not found ...`), a line about the config, and `tidepool: next: run tidepool iterm once, ...`. Exit status 0. Then `tidepool 0.10.0`.
 
 **If not:** Report the whole output (home folder and host names replaced).
 
@@ -53,7 +53,7 @@ command -v tidepool
 tidepool --version
 ```
 
-**Expect:** `/Users/YOU/.local/bin/tidepool`, then `tidepool 0.9.0`.
+**Expect:** `/Users/YOU/.local/bin/tidepool`, then `tidepool 0.10.0`.
 
 **If not:** If the installer printed a note about `PATH`, add the line it showed to your shell start-up file and open a new terminal first.
 
@@ -96,7 +96,7 @@ curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh | b
 curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh | bash
 ```
 
-**Expect:** The second run prints `tidepool: updated tidepool 0.9.0 at /Users/YOU/.local/bin/tidepool` and `tidepool: the iTerm2 script at ... is up to date`.
+**Expect:** The second run prints `tidepool: updated tidepool 0.10.0 at /Users/YOU/.local/bin/tidepool` and `tidepool: the iTerm2 script at ... is up to date`.
 
 **If not:** Before `main` is promoted the same lines stop with `tidepool: error: ... is not a tidepool source (no tidepool/...)`; that only means `main` has not been promoted.
 

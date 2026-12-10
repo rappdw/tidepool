@@ -29,7 +29,7 @@ Settings are environment variables, set on the `bash` side of the pipe, for exam
 
 ```console
 $ tidepool --version
-tidepool 0.9.0
+tidepool 0.10.0
 ```
 
 **Remove** by deleting `~/.local/bin/tidepool` and `~/.local/share/tidepool/` (and the `AutoLaunch` script, and, if you want, the profiles and state folder written by `tidepool iterm`).
