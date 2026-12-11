@@ -53,8 +53,12 @@ def make_source(dest):
     return dest
 
 
-def make_tarball(src, out):
-    with tarfile.open(str(out), "w:gz") as tar:
+def make_tarball(src, out, commit=None):
+    """A GitHub-style archive; ``commit`` goes in the pax global header's
+    comment, as `git archive` (and so GitHub) puts it."""
+    kw = {} if commit is None else {
+        "format": tarfile.PAX_FORMAT, "pax_headers": {"comment": commit}}
+    with tarfile.open(str(out), "w:gz", **kw) as tar:
         for p in sorted(Path(src).rglob("*")):
             if "__pycache__" in p.parts:
                 continue
@@ -417,6 +421,114 @@ class PythonTest(Case):
         line = self.bin_path().read_text().split("\n")[2]
         self.assertTrue(line.startswith("exec %s -I -c" % q(str(py))), line)
         self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.10.0\n")
+
+
+SHA = "0123456789abcdef0123456789abcdef01234567"
+OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98"
+API = "https://api.github.com/repos/rappdw/tidepool/commits/v0.10.0"
+
+
+class BuildTest(Case):
+    """--version carries the installed commit when it is not the release's."""
+
+    def build_file(self):
+        return self.home / ".local" / "share" / "tidepool" / "lib" / "tidepool" / "_build"
+
+    def install_commit(self, commit, **kw):
+        self.tarball = make_tarball(self.src, self.root / "c.tar.gz", commit=commit)
+        return self.ok(self.run_install(local=False, **kw))
+
+    def installed_version(self):
+        v = self.version_of(self.bin_path())
+        self.assertEqual(v.returncode, 0, v.stderr)
+        return v.stdout
+
+    def test_download_beyond_release_shows_commit(self):
+        r = self.install_commit(SHA, FAKE_CURL_SHA=OTHER_SHA)
+        self.assertEqual(self.installed_version(), "tidepool 0.10.0+0123456\n")
+        self.assertIn("tidepool: installed tidepool 0.10.0+0123456 at %s\n"
+                      % self.bin_path(), r.stdout)
+        calls = self.curl_calls()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1], ["-fsS", "--max-time", "10", "-H",
+                                    "Accept: application/vnd.github.sha", API])
+        self.assertEqual(self.build_file().read_text(), "0123456\n")
+        self.assertEqual(stat.S_IMODE(self.build_file().stat().st_mode), 0o644)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_lookup_failure_still_shows_commit(self):
+        self.install_commit(SHA)
+        self.assertEqual(self.installed_version(), "tidepool 0.10.0+0123456\n")
+
+    def test_release_commit_shows_plain_version(self):
+        self.install_commit(SHA, FAKE_CURL_SHA=SHA)
+        self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+        self.assertFalse(self.build_file().exists())
+
+    def test_release_tag_ref_needs_no_lookup(self):
+        self.install_commit(SHA, TIDEPOOL_REF="v0.10.0")
+        self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+        self.assertEqual(len(self.curl_calls()), 1)
+
+    def test_archive_without_valid_commit_shows_plain_version(self):
+        for commit in (None, "not-a-commit", SHA[:39], SHA.upper()):
+            with self.subTest(commit=commit):
+                self.curl_log.unlink() if self.curl_log.exists() else None
+                self.install_commit(commit, FAKE_CURL_SHA=OTHER_SHA)
+                self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+                self.assertEqual(len(self.curl_calls()), 1)
+                self.assertFalse(self.build_file().exists())
+
+    def test_update_to_release_removes_commit(self):
+        self.install_commit(SHA)
+        self.assertEqual(self.installed_version(), "tidepool 0.10.0+0123456\n")
+        self.install_commit(SHA, FAKE_CURL_SHA=SHA)
+        self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+        self.assertFalse(self.build_file().exists())
+
+
+@unittest.skipIf(shutil.which("git") is None, "git is not installed")
+class LocalBuildTest(Case):
+    """A local install from a git clone records HEAD."""
+
+    def git(self, *args):
+        env = dict(os.environ, HOME=str(self.home), GIT_CONFIG_NOSYSTEM="1")
+        r = subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+             "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
+             "-c", "init.defaultBranch=main", "-C", str(self.src)] + list(args),
+            env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def setUp(self):
+        super().setUp()
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "c")
+        self.head = self.git("rev-parse", "HEAD")
+
+    def version(self):
+        self.ok(self.run_install())
+        return self.version_of(self.bin_path()).stdout
+
+    def test_clean_clone_shows_head(self):
+        self.assertEqual(self.version(), "tidepool 0.10.0+%s\n" % self.head[:7])
+        self.assertEqual(self.curl_calls(), [])
+
+    def test_changed_clone_is_marked_dirty(self):
+        p = self.src / "tidepool" / "listing.py"
+        p.write_text(p.read_text() + "\n# changed\n")
+        self.assertEqual(self.version(), "tidepool 0.10.0+%s.dirty\n" % self.head[:7])
+
+    def test_release_tag_shows_plain_version(self):
+        self.git("tag", "v0.10.0")
+        self.assertEqual(self.version(), "tidepool 0.10.0\n")
+
+    def test_folder_inside_another_clone_is_not_recorded(self):
+        outer = self.src
+        self.src = make_source(outer / "inner")
+        self.assertEqual(self.version(), "tidepool 0.10.0\n")
 
 
 class ToolsTest(Case):
