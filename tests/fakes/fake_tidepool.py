@@ -4,7 +4,9 @@ Run as `python fake_tidepool.py ARGS...`. Standard library only; 3.9 syntax.
 Behaviour comes from environment variables: FAKE_TIDEPOOL_LOG (required),
 FAKE_TIDEPOOL_WAIT_FOR, FAKE_TIDEPOOL_WAIT_ONLY (wait only when the first
 argument is this), FAKE_TIDEPOOL_STDERR, FAKE_TIDEPOOL_SIGNAL,
-FAKE_TIDEPOOL_EXIT. It writes no layout. Not a test module.
+FAKE_TIDEPOOL_EXIT. It writes no layout unless FAKE_TIDEPOOL_WRITE_LAYOUT (a source
+file) and FAKE_TIDEPOOL_LAYOUT_TO (a destination) are both set: after the wait it
+copies the source onto the destination atomically. Not a test module.
 """
 
 import json
@@ -31,6 +33,14 @@ only = os.environ.get("FAKE_TIDEPOOL_WAIT_ONLY")
 if wait_for and (not only or sys.argv[1:2] == [only]):
     while not os.path.exists(wait_for):
         time.sleep(0.02)
+src = os.environ.get("FAKE_TIDEPOOL_WRITE_LAYOUT")
+dest = os.environ.get("FAKE_TIDEPOOL_LAYOUT_TO")
+if src and dest:
+    with open(src, "rb") as f:
+        data = f.read()
+    with open(dest + ".tmp", "wb") as f:
+        f.write(data)
+    os.replace(dest + ".tmp", dest)
 text = os.environ.get("FAKE_TIDEPOOL_STDERR")
 if text:
     sys.stderr.write(text)
