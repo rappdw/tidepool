@@ -96,6 +96,12 @@ class FakeTab:
     def current_session(self):
         return self.sessions[0]
 
+    async def async_close(self, force=False):
+        if self.window is None or self not in self.window.tabs:
+            raise RPCException("NOT_FOUND")
+        self.world.calls.append(("close_tab", self.tab_id, force))
+        self.window.tabs.remove(self)
+
     async def async_add_to_tab_group(self, group):
         self.world.calls.append(("add_to_tab_group", self.tab_id, group.group_id))
         self.tab_group = group
@@ -145,6 +151,11 @@ class FakeWindow:
         self.world.maybe_run(tab, custom)
         return tab
 
+    async def async_activate(self):
+        if self.world.activate_error is not None:
+            raise self.world.activate_error
+        self.world.calls.append(("activate_window", self.window_id))
+
     async def async_create_tab_group(self, name, tabs, color=None):
         self.world.check_fetched()
         self.world.calls.append(
@@ -179,6 +190,8 @@ class World:
         self.other_profiles = set()
         self.command_output = None
         self.processes = []
+        self.activate_error = None
+        self.create_delay = 0   # seconds Window.async_create yields for (opt-in)
 
     def resolve_profile(self, kw):
         guid = kw.get("profile_guid")
@@ -270,6 +283,13 @@ def make_fake_iterm2(world):
     mod = types.ModuleType("iterm2")
 
     class App:
+        async def async_activate(self, raise_all_windows=True,
+                                 ignoring_other_apps=False):
+            if world.activate_error is not None:
+                raise world.activate_error
+            world.calls.append(
+                ("activate_app", raise_all_windows, ignoring_other_apps))
+
         @property
         def terminal_windows(self):
             return list(world.windows)
@@ -285,6 +305,8 @@ def make_fake_iterm2(world):
             world.check_fetched()
             world.check_mode(kw)
             guid = world.resolve_profile(kw)
+            if world.create_delay:
+                await asyncio.sleep(world.create_delay)
             custom = kw.get("profile_customizations")
             if custom is not None:
                 world.calls.append(

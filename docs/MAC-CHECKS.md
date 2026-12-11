@@ -525,7 +525,7 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 2. Without starting anything by hand, press the key.
 3. Note the iTerm2 version.
 
-**Expect:** The refresh runs.
+**Expect:** The refresh runs; T17 checks how fast the window appears.
 
 ### T16. Tab titles
 
@@ -539,6 +539,37 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 **Expect:** Both show `HOST:NAME`, such as `host-a:project`, for a tab the refresh key opened after this version was installed. The shell and tmux do not change it.
 
 **If not:** Report both titles, and whether the tab was open before the update (those keep their old title).
+
+### T17. The window first, after a restart
+
+**Source:** 13.Q1
+
+**Run:**
+
+1. Press the refresh key once so the layout is current.
+2. Quit iTerm2 (Cmd-Q) and start it again.
+3. If iTerm2 restored the tidepool window, close it (Cmd-Shift-W).
+4. Press the refresh key and watch the clock.
+5. Read Scripts > Manage > Console.
+
+**Expect:** The tidepool window with the last layout's tabs, in their groups, appears within about 2 seconds, in front. The console shows `tidepool: opened N tab(s) from the last layout` first, then, when the refresh finishes, `wrote N profiles ...` and the summary line. A session started on a host since the last refresh gets its tab only then. If a session ended since the last refresh, its tab appears and then closes, and the console shows `tidepool: closed 1 tab(s) for sessions that have ended`.
+
+**If not:** Record the seconds to the window, the console, and the iTerm2 version.
+
+### T18. The window to the front
+
+**Source:** 13.Q2
+
+**Run:**
+
+1. Open a second, non-tidepool iTerm2 window (Cmd-N) and put another app's window (for example Safari) over the tidepool window.
+2. Click the second iTerm2 window so iTerm2 is active and the tidepool window stays covered.
+3. Press the refresh key.
+4. Minimise the tidepool window (Cmd-M), click the second iTerm2 window, and press the key again.
+
+**Expect:** (3) The tidepool window comes to the front at once, before the refresh's lines appear, and nothing is opened; the summary line later says `opened 0 tab(s)` unless a session is new. (4) Record whether the minimised window comes back; nothing is promised.
+
+**If not:** Record what came to the front, and the console.
 
 ## File windows
 
@@ -830,6 +861,8 @@ At the first question of the last command press Ctrl-D.
 | T14 | |
 | T15 | |
 | T16 | |
+| T17 | |
+| T18 | |
 | F1 | |
 | S1 | |
 | S2 | |

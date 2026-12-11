@@ -2,7 +2,9 @@
 
 Install by hand as ``tidepool_tabs.py`` in iTerm2's Scripts/AutoLaunch folder.
 It stays running and registers the script functions ``tidepool_refresh()`` and
-``tidepool_new()``, which keys can invoke. Reads the layout file ``tidepool iterm`` writes
+``tidepool_new()``, which keys can invoke. A refresh first runs a quick phase: it
+brings the tidepool window to the front, or opens it from the last layout, before the
+slow ``tidepool iterm`` runs. Reads the layout file ``tidepool iterm`` writes
 (docs/DESIGN.md 3.5) and imports nothing from tidepool, so it runs alone in
 iTerm2's Python.
 """
@@ -26,6 +28,11 @@ EXIT_SUFFIX = ".exit"
 _SAFE = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./-_"
 _refresh = {"task": None}   # the running refresh task, if any (keeps a reference)
 _starts = set()             # running new-session tasks (keeps references)
+QUICK_LINE = "tidepool: opened %d tab(s) from the last layout"
+CLOSED_LINE = "tidepool: closed %d tab(s) for sessions that have ended"
+FRONT_FAIL = "tidepool: could not bring up the window: %s"
+_window = {"lock": None, "loop": None}
+_quicks = set()             # running quick-phase-only tasks of skipped presses
 
 
 class LayoutError(Exception):
@@ -208,15 +215,54 @@ def plan_regroup(layout, current, existing):
     return plan
 
 
-async def apply_layout(connection, layout):
+def window_lock():
+    """The lock that serialises quick phases and the refresh's apply.
+
+    Call only inside a coroutine. On 3.9 a Lock binds to the loop current at its
+    construction, so it is made lazily and again when the running loop changes."""
+    loop = asyncio.get_event_loop()
+    if _window["lock"] is None or _window["loop"] is not loop:
+        _window["lock"] = asyncio.Lock()
+        _window["loop"] = loop
+    return _window["lock"]
+
+
+async def loaded_guids(connection):
+    """GUIDs of the profiles iTerm2 has loaded now, or None if it cannot say."""
+    try:
+        profiles = await iterm2.PartialProfile.async_query(connection)
+        return set(p.guid for p in profiles)
+    except Exception:
+        return None
+
+
+async def bring_to_front(app, window, ignoring_other_apps):
+    await app.async_activate(
+        raise_all_windows=False, ignoring_other_apps=ignoring_other_apps
+    )
+    await window.async_activate()
+
+
+def ended_quick_tabs(opened, layout):
+    """The tabs of ``opened`` [(guid, tab), ...] whose guid is not in the layout."""
+    keep = set(t["guid"] for t in layout["tabs"])
+    return [tab for guid, tab in opened if guid not in keep]
+
+
+async def apply_layout(connection, layout, record=None):
     counts = {
         "opened": 0, "by_name": 0, "failed": 0, "groups_created": 0,
         "moved": 0, "ungrouped": 0, "window_created": 0,
     }
     prefix = layout["guid_prefix"]
     app = await iterm2.async_get_app(connection)
+    if record is not None:
+        record["app"] = app
+        record.setdefault("opened", [])
 
     by_guid, window = await find_tidepool_window(app, prefix)
+    if record is not None:
+        record["window"] = window
 
     # Open tabs for sessions that have none anywhere.
     mine = {}
@@ -233,6 +279,8 @@ async def apply_layout(connection, layout):
                 if created is not None:
                     window = created
                     counts["window_created"] = 1
+                    if record is not None:
+                        record["window"] = window
                     tab = window.current_tab
                 else:
                     tab = None
@@ -247,6 +295,8 @@ async def apply_layout(connection, layout):
             counts["failed"] += 1
             continue
         counts["opened"] += 1
+        if record is not None:
+            record["opened"].append((guid, tab))
         if named:
             counts["by_name"] += 1
         mine[guid] = tab
@@ -352,10 +402,54 @@ async def _fail(connection, message, rc=None):
         await iterm2.Alert(ALERT_TITLE, message).async_run(connection)
     except Exception:
         pass
-    return {"exit": rc, "applied": False, "counts": None, "error": message}
+    return {"exit": rc, "applied": False, "counts": None, "error": message,
+            "closed": 0}
 
 
-async def refresh(connection, home=None):
+async def quick_phase(connection, home=None):
+    """Bring the tidepool window up from the last layout. Never raises."""
+    result = {"ran": False, "window_found": False, "opened": [], "activated": False}
+    try:
+        if home is None:
+            home = os.path.expanduser("~")
+        try:
+            layout = load_layout(default_layout_path(home))
+        except LayoutError:
+            return result
+        result["ran"] = True
+        async with window_lock():
+            app = await iterm2.async_get_app(connection)
+            _, window = await find_tidepool_window(app, layout["guid_prefix"])
+            if window is not None:
+                result["window_found"] = True
+            else:
+                loaded = await loaded_guids(connection)
+                tabs = [t for t in layout["tabs"]
+                        if loaded is None or t["guid"] in loaded]
+                if tabs:
+                    rec = {"opened": result["opened"]}
+                    try:
+                        await apply_layout(connection, dict(layout, tabs=tabs), rec)
+                    finally:
+                        window = rec.get("window")
+                if result["opened"]:
+                    say(QUICK_LINE % len(result["opened"]))
+            if window is not None:
+                await bring_to_front(app, window, True)
+                result["activated"] = True
+    except Exception as e:
+        say(FRONT_FAIL % e)
+    return result
+
+
+async def press(connection, home=None):
+    q = await quick_phase(connection, home)
+    r = await refresh(connection, home, quick=q)
+    r["quick"] = q
+    return r
+
+
+async def refresh(connection, home=None, quick=None):
     rc = None
     try:
         if home is None:
@@ -412,9 +506,29 @@ async def refresh(connection, home=None):
                 "tidepool: iTerm2 has not loaded %d profile(s) after %g seconds; "
                 "opening the rest" % (len(missing), PROFILE_WAIT)
             )
-        counts = await apply_layout(connection, layout)
-        say(summary_line(counts))
-        return {"exit": rc, "applied": True, "counts": counts, "error": None}
+        closed = 0
+        async with window_lock():
+            rec = {}
+            counts = await apply_layout(
+                connection, layout, record=rec if quick is not None else None
+            )
+            say(summary_line(counts))
+            if quick is not None:
+                if counts["window_created"] and rec.get("window") is not None:
+                    try:
+                        await bring_to_front(rec["app"], rec["window"], False)
+                    except Exception as e:
+                        say(FRONT_FAIL % e)
+                for tab in ended_quick_tabs(quick["opened"], layout):
+                    try:
+                        await tab.async_close(force=True)
+                        closed += 1
+                    except Exception:
+                        pass
+                if closed:
+                    say(CLOSED_LINE % closed)
+        return {"exit": rc, "applied": True, "counts": counts, "error": None,
+                "closed": closed}
     except Exception as e:
         return await _fail(connection, repr(e), rc)
 
@@ -580,19 +694,24 @@ def start_new(connection, home=None):
     return "started"
 
 
-def start_refresh(connection, home=None):
+def start_refresh(connection, home=None, quick=False):
     task = _refresh["task"]
     if task is not None and not task.done():
         say("tidepool: a refresh is already running; this one is skipped")
+        if quick:
+            t = asyncio.ensure_future(quick_phase(connection, home))
+            _quicks.add(t)
+            t.add_done_callback(_quicks.discard)
         return "busy"
-    _refresh["task"] = asyncio.ensure_future(refresh(connection, home))
+    run = press if quick else refresh
+    _refresh["task"] = asyncio.ensure_future(run(connection, home))
     return "started"
 
 
 async def daemon(connection):
     @iterm2.RPC
     async def tidepool_refresh():
-        return start_refresh(connection)
+        return start_refresh(connection, quick=True)
 
     try:
         await tidepool_refresh.async_register(connection)
