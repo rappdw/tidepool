@@ -196,6 +196,43 @@ stage_package() {
     printf '%s\n' "$_out" >&2
     exit 1
   fi
+  STAGE_VERSION=${_out#tidepool }
+}
+
+# Sets BUILD to the source's short commit when it is known and is not the
+# release commit (the tag vVERSION); empty otherwise. A download's commit is
+# the comment GitHub's archive carries in its pax header; a local source's is
+# git's HEAD (with .dirty for uncommitted changes), when git is there.
+find_build() {
+  BUILD=
+  _sha=
+  _rel=
+  _dirty=
+  if [ -n "$LOCAL" ]; then
+    command -v git >/dev/null 2>&1 </dev/null || return 0
+    _top=$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null </dev/null) || return 0
+    [ "$_top" = "$(cd "$SRC" && pwd -P)" ] || return 0
+    _sha=$(git -C "$SRC" rev-parse --verify -q HEAD 2>/dev/null </dev/null) || return 0
+    _rel=$(git -C "$SRC" rev-parse --verify -q "v$STAGE_VERSION^{commit}" 2>/dev/null </dev/null)
+    git -C "$SRC" diff --quiet HEAD -- 2>/dev/null </dev/null || _dirty=.dirty
+  else
+    [ "$REF" = "v$STAGE_VERSION" ] && return 0
+    _sha=$("$PY" -I -B -c "$TARCOMMIT" "$TMP/source.tar.gz" </dev/null 2>/dev/null)
+  fi
+  case $_sha in
+    ''|*[!0123456789abcdef]*) return 0 ;;
+  esac
+  [ "${#_sha}" -eq 40 ] || return 0
+  if [ -z "$LOCAL" ]; then
+    _rel=$(curl -fsS --max-time 10 -H 'Accept: application/vnd.github.sha' \
+      "$API/commits/v$STAGE_VERSION" </dev/null 2>/dev/null)
+  fi
+  if [ "$_sha" = "$_rel" ] && [ -z "$_dirty" ]; then
+    return 0
+  fi
+  BUILD=${_sha%"${_sha#???????}"}$_dirty
+  printf '%s\n' "$BUILD" >"$STAGE/tidepool/_build" || die 1 "could not write $STAGE/tidepool/_build"
+  chmod 644 "$STAGE/tidepool/_build"
 }
 
 swap_package() {
@@ -274,6 +311,8 @@ main() {
   MARK='# tidepool launcher, written by tidepool'"'"'s install.sh; replaced on update.'
   PYCODE='import sys; sys.path.insert(0, sys.argv.pop(1)); from tidepool.cli import main; raise SystemExit(main())'
   BIN=$INSTALL_DIR/tidepool
+  API=https://api.github.com/repos/rappdw/tidepool
+  TARCOMMIT='import sys, tarfile; print(tarfile.open(sys.argv[1]).pax_headers.get("comment", ""))'
 
   TMP=$(mktemp -d "${TMPDIR:-/tmp}/tidepool-install.XXXXXX") || die 1 "could not write a temporary folder under ${TMPDIR:-/tmp}"
 
@@ -293,6 +332,7 @@ main() {
   fetch_source
   check_source
   stage_package
+  find_build
 
   swap_package
   write_launcher

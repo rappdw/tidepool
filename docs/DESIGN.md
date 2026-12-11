@@ -327,12 +327,12 @@ The names are prefixed so a setting meant for sandy's installer (`INSTALL_DIR`, 
 | Path | What |
 |---|---|
 | `$TIDEPOOL_INSTALL_DIR/tidepool` | The command: a `/bin/sh` launcher whose second line marks it as tidepool's. It runs `PYTHON -I -c '...' LIB "$@"`, where `PYTHON` is the interpreter's absolute path as found at install time (not its resolved real path, so a Homebrew or Command Line Tools update does not break it) and `LIB` is the folder below. `-I` keeps `PYTHONPATH`, user site-packages and the current folder out, so a checkout in the current folder never shadows the installed copy. |
-| `$HOME/.local/share/tidepool/lib/tidepool/` | The `tidepool` package, copied from the source without `__pycache__`, replaced as a whole on every install (a file removed upstream disappears). |
+| `$HOME/.local/share/tidepool/lib/tidepool/` | The `tidepool` package, copied from the source without `__pycache__`, replaced as a whole on every install (a file removed upstream disappears). It also holds `_build` when the installed commit is not the release (`tidepool --version`, below). |
 | `$HOME/Library/Application Support/iTerm2/Scripts/AutoLaunch/tidepool_tabs.py` | A byte-for-byte copy of `tidepool/iterm_tabs.py` (3.5), only when `$HOME/Library/Application Support/iTerm2` already exists. Otherwise it is skipped with a message: run the installer again after starting iTerm2 once. |
 
 It never creates, changes or removes `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf` (there is no option to ask it to): it says whether the file exists and, if not, that the hosts go there. It never edits shell start-up files: when `$TIDEPOOL_INSTALL_DIR` is not on `PATH` it prints the line to add. It never removes the step 06 copy of the script (`Scripts/tidepool_tabs.py`); it warns about it.
 
-**Order.** Every check comes before the first write: arguments, `HOME`, the settings, the interpreter (found, runs, reports 3.9 or later), the target `tidepool` (absent, or a launcher this installer wrote: anything else, a symbolic link included, is refused), then the source (downloaded with `curl -fsSL` and unpacked with `tar` into the temporary folder, or the local folder), which must hold `tidepool/cli.py`, `tidepool/__init__.py` and `tidepool/iterm_tabs.py`. The package is staged in the temporary folder and must answer `--version` under the chosen interpreter before anything installed is replaced; a failure leaves an earlier installation as it was. Then the package folder is swapped in, the launcher written (temporary file and rename), the iTerm2 script copied (the same way, only when it differs), and the installed command run once with `--version`.
+**Order.** Every check comes before the first write: arguments, `HOME`, the settings, the interpreter (found, runs, reports 3.9 or later), the target `tidepool` (absent, or a launcher this installer wrote: anything else, a symbolic link included, is refused), then the source (downloaded with `curl -fsSL` and unpacked with `tar` into the temporary folder, or the local folder), which must hold `tidepool/cli.py`, `tidepool/__init__.py` and `tidepool/iterm_tabs.py`. The package is staged in the temporary folder and must answer `--version` under the chosen interpreter before anything installed is replaced. The installed commit is then recorded in the staged package (`tidepool --version` below); a failure leaves an earlier installation as it was. Then the package folder is swapped in, the launcher written (temporary file and rename), the iTerm2 script copied (the same way, only when it differs), and the installed command run once with `--version`.
 
 **Update.** Running the installer again replaces the package and the launcher in place and reports `updated` instead of `installed`; the iTerm2 script is reported as up to date, or as updated with a reminder to restart it (iTerm2 does not restart a running script).
 
@@ -342,7 +342,14 @@ It never creates, changes or removes `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf`
 
 **Exit status.** `0` installed or updated; `1` it stopped (the message says why); `2` it was given arguments.
 
-**`tidepool --version`** prints `tidepool VERSION` (VERSION is `tidepool.__version__`, `MAJOR.MINOR.PATCH`) on stdout and exits 0.
+**`tidepool --version`** prints `tidepool VERSION` (VERSION is `tidepool.__version__`, `MAJOR.MINOR.PATCH`) on stdout and exits 0. When the installed code is not the release (added 2026-12-11 at Dan's request), it prints `tidepool VERSION+COMMIT` instead, where COMMIT is the first 7 hex digits of the installed commit, followed by `.dirty` for a local install with uncommitted changes. For example, `tidepool 0.10.0+dbcd20c` is a `main` or `build` past 0.10.0.
+
+**How the installer knows the commit.** After the staged package answers `--version`, the installer (`find_build`) works out the commit and, when it should be shown, writes it to `tidepool/_build` in the package (mode 644). `--version` reads that file and ignores it unless it matches `[0-9a-f]{7,40}(\.dirty)?`. A source tree, such as a clone run with `python3 -m tidepool`, has no such file and shows the plain version.
+- **A download.** The commit is the `comment` of the archive's pax global header, which `git archive`, and so GitHub's archive, writes. It is read with the chosen Python's `tarfile`.
+  - If `TIDEPOOL_REF` is the release tag `vVERSION`, nothing is recorded, and nothing more is fetched.
+  - Otherwise the installer asks GitHub which commit `vVERSION` is: `curl -fsS --max-time 10 -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/rappdw/tidepool/commits/vVERSION`. The same commit records nothing. A different commit, or a failed lookup, records the commit.
+  - An archive without a valid 40-hex comment records nothing.
+- **A local install.** Only when `git` is on `PATH` and the folder is the top of a git work tree. COMMIT is `HEAD`, recorded unless it is the commit of the tag `vVERSION` with no uncommitted changes to tracked files. Untracked files don't count.
 
 **Removing tidepool** is deleting the three paths above (and, if wanted, the state folder and profiles file of 3.5).
 

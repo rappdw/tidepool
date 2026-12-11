@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -50,6 +51,26 @@ from tidepool.start import (
 from tidepool.utctime import parse_utc
 
 
+# The installer's record of the commit it installed (install.sh, find_build).
+_BUILD_FILE = "_build"
+_BUILD_LABEL = re.compile(r"[0-9a-f]{7,40}(\.dirty)?")
+
+
+def full_version(folder: Optional[str] = None) -> str:
+    """``__version__``, plus ``+COMMIT`` when the installer recorded a commit
+    other than the release's (docs/DESIGN.md 3.6)."""
+    if folder is None:
+        folder = os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(folder, _BUILD_FILE), encoding="ascii") as f:
+            label = f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return __version__
+    if _BUILD_LABEL.fullmatch(label):
+        return __version__ + "+" + label
+    return __version__
+
+
 def add_config_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--config",
@@ -65,7 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Show every running sandy session across hosts in one place.",
     )
     parser.add_argument(
-        "--version", action="version", version="tidepool " + __version__
+        "--version", action="version", version="tidepool " + full_version()
     )
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
     p = sub.add_parser("list", help="list every running sandy session on every host")

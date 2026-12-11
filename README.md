@@ -34,6 +34,8 @@ $ tidepool --version
 tidepool 0.10.0
 ```
 
+A version with a `+` and a commit after it, such as `tidepool 0.10.0+dbcd20c`, means you installed a commit past the release, for example from `main` after a release, or from `build`. A local install with uncommitted changes adds `.dirty`.
+
 **Remove** by deleting `~/.local/bin/tidepool` and `~/.local/share/tidepool/` (and the `AutoLaunch` script, and, if you want, the profiles and state folder written by `tidepool iterm`).
 
 ## Configure
