@@ -18,6 +18,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 10 | Start a session (`tidepool start`) | 09 | done |
 | 11 | Group assistant and the misc tab group | 10 | done |
 | 12 | Workspace picker for `tidepool start` | 11 | done |
+| 13 | Open the window first, refresh after | 12 | todo |
 
 Not scheduled: live status (D22). It waits for sandy to publish a per-session activity field; the operator adds a step when it does.
 
@@ -288,3 +289,35 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - Through a pseudo-terminal with fake hosts: the list's order and marks from a fixture; choosing by number starts that workspace; `0` asks for a path; a failed host falls back to the path prompt with a message; a running session is marked.
 - The existing step 10 tests still pass unchanged.
 - **Mac check:** the new-session key shows the list for a real host and starts the chosen workspace.
+
+## Step 13: Open the window first, refresh after
+
+**Goal.** The refresh key brings up the tidepool window at once, not after the slowest host answers. On the operator's Mac the local host's `--print-state light` takes about 8 seconds (91 sandboxes), so today the window appears about 10 seconds after the key press.
+
+**Build.**
+- When `tidepool_refresh()` is invoked, before the refresh command runs (and also when a refresh is already running and this one is skipped), a quick phase runs in the script:
+  - **If the tidepool window exists,** bring it to the front (activate iTerm2 and that window). Nothing is opened or regrouped in the quick phase.
+  - **If there is none,** apply the current layout file, the one the last refresh wrote, right away: open the window and the tabs and make the groups, as `apply_layout` does. Only tabs whose profiles iTerm2 has already loaded are opened; ask iTerm2 once and don't wait. Then bring the window to the front.
+  - **A missing or unreadable layout** skips the quick phase. The refresh then fails as it does today.
+- Then the refresh runs as today (3.5 *Refresh*) and applies the new layout. If that opened the window, bring it to the front.
+- After the new layout is applied, close the tabs that this press's quick phase opened for sessions no longer in the new layout. They ended, and their tabs are a few seconds old and still on the placeholder (D26). No other tab is ever closed: tabs for ended sessions that were already open are left alone, as today.
+- **Console lines.**
+  - For the quick phase: `tidepool: opened N tab(s) from the last layout` when it opened any.
+  - For the closes: `tidepool: closed N tab(s) for sessions that have ended` when it closed any.
+  - The existing summary line is unchanged.
+- **Unchanged.** The new-session key's refresh (step 10), D21, D26 and every `tidepool iterm` behaviour. No change to DESIGN section 2.
+- **Docs.** README (the refresh key); DESIGN 3.5 *Refresh*; MAC-CHECKS.
+
+**Acceptance.**
+- With the faked `iterm2` module and a refresh child that does not finish until the test lets it:
+  - With no tidepool window, the window and the tabs from the old layout (with their groups) exist while the child is still running.
+  - With a window, it is activated while the child is still running, and no tab is opened.
+- A tab the quick phase opened, for a session missing from the new layout, is closed after the refresh. A tab for such a session that was already open before the press is not closed.
+- A layout entry whose profile iTerm2 has not loaded is skipped by the quick phase and opened by the refresh.
+- A missing layout: no quick phase, and the refresh fails as before.
+- A press while a refresh is running: the quick phase runs, and the refresh is skipped with today's message.
+- The existing step 07, 10 and 11 tests pass unchanged.
+- **Mac check:**
+  - Quit iTerm2, start it and press the key: the window with the last layout's tabs appears within about 2 seconds, and tabs for new sessions appear when the refresh finishes.
+  - With the window behind another app, the key brings it to the front at once.
+
