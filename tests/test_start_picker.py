@@ -30,21 +30,21 @@ def result(rel, alias="host-a"):
 
 
 GA = result("groups/host-a.json")
-GA_PATHS = [D + p for p in ("tidepool", "forge/web", "forge/api", "sandy", "sandy-ui",
-                            "sandy-plugins", "recipes", "zork", "notes")]
+GA_PATHS = [D + p for p in ("forge/api", "forge/web", "notes", "recipes", "sandy",
+                            "sandy-plugins", "sandy-ui", "tidepool", "zork")]
 
 
 class KnownTest(unittest.TestCase):
-    def test_fixture_order_and_marks(self):
+    def test_fixture_order_by_path_and_marks(self):
         k = known_workspaces(result("start/picker-host.json"))
         self.assertIsNone(k.error)
         self.assertIs(k.docker_reachable, True)
         self.assertEqual([(w.path, w.last_used_at, w.running) for w in k.workspaces], [
-            (D + "beta", "2026-12-06T07:30:00Z", True),
-            (D + "gamma", "2026-12-05T17:00:00Z", False),
             (D + "alpha", "2026-12-05T09:00:00Z", True),
+            (D + "beta", "2026-12-06T07:30:00Z", True),
             (D + "delta", "2026-12-05T09:00:00Z", False),
             (D + "eps", None, False),
+            (D + "gamma", "2026-12-05T17:00:00Z", False),
             (D + "zeta", None, False),
         ])
 
@@ -60,8 +60,8 @@ class KnownTest(unittest.TestCase):
         k = known_workspaces(result("groups/host-b.json", "host-b"))
         self.assertIs(k.docker_reachable, False)
         self.assertEqual([w.path for w in k.workspaces], [
-            D + "sandy-ui", "/home/user/work/acme/sandy-ui", "/home/user/work/acme/app",
-            "/home/user/work/acme/site", D + "blog"])
+            D + "blog", D + "sandy-ui", "/home/user/work/acme/app",
+            "/home/user/work/acme/sandy-ui", "/home/user/work/acme/site"])
         self.assertTrue(all(w.running is None for w in k.workspaces))
 
     def test_error_result(self):
@@ -106,6 +106,13 @@ class MergeTieTest(unittest.TestCase):
         self.assertEqual(self.times((D + "b", self.OLD), (D + "b/", None)),
                          [(D + "b", self.OLD)])
 
+    def test_case_ignored_then_code_point(self):
+        t = self.OLD
+        self.assertEqual(
+            [p for p, _ in self.times((D + "b", t), (D + "B", t), (D + "a", None),
+                                      (D + "C", self.NEW))],
+            [D + "a", D + "B", D + "b", D + "C"])
+
     def test_equal_times_ordered_by_path(self):
         t = self.OLD
         self.assertEqual(self.times((D + "c", t), (D + "a", t), (D + "b", t)),
@@ -126,16 +133,16 @@ class MergeTieTest(unittest.TestCase):
 
 class RenderTest(unittest.TestCase):
     EXPECTED = (
-        "Workspaces on host-a (last used, newest first):\n"
-        "  1  /home/user/dev/tidepool       2026-12-04 10:00  running\n"
+        "Workspaces on host-a (by path, with when each was last used):\n"
+        "  1  /home/user/dev/forge/api      2026-12-02 10:00\n"
         "  2  /home/user/dev/forge/web      2026-12-03 10:00\n"
-        "  3  /home/user/dev/forge/api      2026-12-02 10:00\n"
-        "  4  /home/user/dev/sandy          2026-12-01 10:00  running\n"
-        "  5  /home/user/dev/sandy-ui       2026-11-20 10:00  running\n"
+        "  3  /home/user/dev/notes          unknown           running\n"
+        "  4  /home/user/dev/recipes        2026-10-01 10:00\n"
+        "  5  /home/user/dev/sandy          2026-12-01 10:00  running\n"
         "  6  /home/user/dev/sandy-plugins  2026-11-01 10:00\n"
-        "  7  /home/user/dev/recipes        2026-10-01 10:00\n"
-        "  8  /home/user/dev/zork           2026-09-15 10:00\n"
-        "  9  /home/user/dev/notes          unknown           running\n"
+        "  7  /home/user/dev/sandy-ui       2026-11-20 10:00  running\n"
+        "  8  /home/user/dev/tidepool       2026-12-04 10:00  running\n"
+        "  9  /home/user/dev/zork           2026-09-15 10:00\n"
         "  0  another path\n")
 
     def test_exact_text_groups_fixture(self):
@@ -166,9 +173,9 @@ class RenderTest(unittest.TestCase):
 
 class ReadmeTest(unittest.TestCase):
     def test_example_block_is_what_the_code_prints(self):
-        ws = (KnownWorkspace(D + "tidepool", "2026-12-04T10:00:00Z", True),
-              KnownWorkspace(D + "forge/web", "2026-12-03T10:00:00Z", False),
-              KnownWorkspace(D + "notes", None, False))
+        ws = (KnownWorkspace(D + "forge/web", "2026-12-03T10:00:00Z", False),
+              KnownWorkspace(D + "notes", None, False),
+              KnownWorkspace(D + "tidepool", "2026-12-04T10:00:00Z", True))
         want = ("Asking host-a for its workspaces...\n"
                 + render_workspace_list(KnownWorkspaces("host-a", ws, None, True), UTC)
                 + "Workspace [0-3, or a path]: ")
@@ -196,7 +203,7 @@ class ChooseTest(unittest.TestCase):
         self.assertTrue(calls[0][1].endswith("Asking host-a for its workspaces...\n"))
 
     def test_number_returns_path(self):
-        self.assertEqual(self.go(["4"])[0], D + "sandy")
+        self.assertEqual(self.go(["5"])[0], D + "sandy")
 
     def test_number_with_spaces(self):
         self.assertEqual(self.go([" 2 "])[0], D + "forge/web")
@@ -219,14 +226,14 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(out.count("Workspaces on host-a"), 1)
 
     def test_out_of_range_and_empty(self):
-        got, out, _ = self.go(["10", "", "1"])
+        got, out, _ = self.go(["10", "", "8"])
         self.assertEqual(got, D + "tidepool")
         self.assertEqual(
             out.count("  type a number from 0 to 9, or an absolute path\n"), 2)
 
     def test_running_choice_noted(self):
         note = "already has a running session on host-a; starting it again leaves it as it is"
-        self.assertIn(note, self.go(["1"])[1])
+        self.assertIn(note, self.go(["8"])[1])
         self.assertNotIn(note, self.go(["2"])[1])
         got, out, _ = self.go(["/home/user/dev/sandy/"])
         self.assertEqual(got, D + "sandy")

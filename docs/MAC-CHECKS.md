@@ -730,7 +730,7 @@ echo $?
 
 Choose `ALIAS` by number. At the list, choose a workspace marked `running`. Then, with the Mac's network off, run `tidepool start --no-group` again and choose `ALIAS`.
 
-**Expect:** `Asking ALIAS for its workspaces...`, then `Workspaces on ALIAS (last used, newest first):`, the host's existing workspaces newest first with times in local time, exactly the sessions `tidepool list` shows for `ALIAS` marked `running`, and `0  another path` last. After the choice: the `already has a running session` line, sandy's output, the `started` line and `0`. With the network off: `could not list the workspaces on ALIAS: ...`, then the path prompt; Ctrl-D leaves with 130.
+**Expect:** `Asking ALIAS for its workspaces...`, then `Workspaces on ALIAS (by path, with when each was last used):`, the host's existing workspaces in alphabetical order of their paths with times in local time, exactly the sessions `tidepool list` shows for `ALIAS` marked `running`, and `0  another path` last. After the choice: the `already has a running session` line, sandy's output, the `started` line and `0`. With the network off: `could not list the workspaces on ALIAS: ...`, then the path prompt; Ctrl-D leaves with 130.
 
 **If not:** Report the list (paths replaced), which sessions were or were not marked, and the output of `ssh -o BatchMode=yes ALIAS true`.
 

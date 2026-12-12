@@ -253,7 +253,7 @@ class KnownWorkspaces:
 
 
 def known_workspaces(result: HostResult) -> KnownWorkspaces:
-    """The workspaces one host's sandy knows that exist, newest first (5.1, 5.2)."""
+    """The workspaces one host's sandy knows that exist, by path (5.1, 5.2)."""
     if result.error is not None:
         return KnownWorkspaces(result.alias, (), result.error.message, None)
     state = result.state
@@ -273,9 +273,7 @@ def known_workspaces(result: HostResult) -> KnownWorkspaces:
         running = None  # type: Optional[set]
     else:
         running = {normalise_path(s.workspace_path) for s in state.sessions}
-    paths = sorted(times)  # ties by path
-    paths.sort(key=lambda p: "" if times[p] is None else times[p], reverse=True)
-    paths.sort(key=lambda p: times[p] is None)
+    paths = sorted(times, key=lambda p: (p.casefold(), p))
     items = tuple(KnownWorkspace(p, times[p], None if running is None else p in running)
                   for p in paths)
     return KnownWorkspaces(result.alias, items, None, state.docker_reachable)
@@ -285,7 +283,7 @@ def known_workspaces(result: HostResult) -> KnownWorkspaces:
 def render_workspace_list(known: KnownWorkspaces, tz: Optional[tzinfo] = None) -> str:
     items = known.workspaces
     a = printable(known.alias)
-    out = ["Workspaces on %s (last used, newest first):\n" % a]
+    out = ["Workspaces on %s (by path, with when each was last used):\n" % a]
     if known.docker_reachable is False:
         out.append("  (Docker is not reachable on %s, so running sessions are not "
                    "marked)\n" % a)

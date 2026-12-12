@@ -22,16 +22,16 @@ PRINT_STATE = ["-n", "-T", "-o", "BatchMode=yes", "host-a",
                "~/.local/bin/sandy --print-state light"]
 LIST = (
     "Asking host-a for its workspaces...\n"
-    "Workspaces on host-a (last used, newest first):\n"
-    "  1  /home/user/dev/tidepool       2026-12-04 10:00  running\n"
+    "Workspaces on host-a (by path, with when each was last used):\n"
+    "  1  /home/user/dev/forge/api      2026-12-02 10:00\n"
     "  2  /home/user/dev/forge/web      2026-12-03 10:00\n"
-    "  3  /home/user/dev/forge/api      2026-12-02 10:00\n"
-    "  4  /home/user/dev/sandy          2026-12-01 10:00  running\n"
-    "  5  /home/user/dev/sandy-ui       2026-11-20 10:00  running\n"
+    "  3  /home/user/dev/notes          unknown           running\n"
+    "  4  /home/user/dev/recipes        2026-10-01 10:00\n"
+    "  5  /home/user/dev/sandy          2026-12-01 10:00  running\n"
     "  6  /home/user/dev/sandy-plugins  2026-11-01 10:00\n"
-    "  7  /home/user/dev/recipes        2026-10-01 10:00\n"
-    "  8  /home/user/dev/zork           2026-09-15 10:00\n"
-    "  9  /home/user/dev/notes          unknown           running\n"
+    "  7  /home/user/dev/sandy-ui       2026-11-20 10:00  running\n"
+    "  8  /home/user/dev/tidepool       2026-12-04 10:00  running\n"
+    "  9  /home/user/dev/zork           2026-09-15 10:00\n"
     "  0  another path\n"
     "Workspace [0-9, or a path]: ")
 
@@ -62,7 +62,7 @@ class PickerTest(unittest.TestCase):
         run = self.run_start(["host-a"])
         out = run.expect("Workspace [0-9, or a path]: ")
         self.assertIn(LIST, out)
-        run.send(b"4\n")
+        run.send(b"5\n")
         run.expect("Group [1-3, Enter for 1]: ")
         run.send(b"2\n")
         self.assertEqual(run.wait(), 0, run.output())
@@ -132,11 +132,11 @@ class PickerTest(unittest.TestCase):
         run = self.run_start(["mac"])
         out = run.expect("Workspace [0-4, or a path]: ")
         pos = [out.index(p) for p in (
-            "/Users/user/scratch", "/Users/user/dev/sandy",
-            "/Users/user/dev/forge/cli", "/Users/user/dev/forge/web/old")]
+            "/Users/user/dev/forge/cli", "/Users/user/dev/forge/web/old",
+            "/Users/user/dev/sandy", "/Users/user/scratch")]
         self.assertEqual(pos, sorted(pos))
         self.assertEqual(out.count("running\n"), 4)
-        run.send(b"1\n")
+        run.send(b"4\n")
         run.expect("Group [1-3, Enter for 1]: ")
         run.send(b"2\n")
         self.assertEqual(run.wait(), 0, run.output())
