@@ -19,8 +19,9 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 11 | Group assistant and the misc tab group | 10 | done |
 | 12 | Workspace picker for `tidepool start` | 11 | done |
 | 13 | Open the window first, refresh after | 12 | done |
+| 14 | Agent activity on tabs | 13 | todo |
 
-Not scheduled: live status (D22). It waits for sandy to publish a per-session activity field; the operator adds a step when it does.
+Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
 Status is `todo` or `done`. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
 
@@ -321,3 +322,42 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
   - Quit iTerm2, start it and press the key: the window with the last layout's tabs appears within about 2 seconds, and tabs for new sessions appear when the refresh finishes.
   - With the window behind another app, the key brings it to the front at once.
 
+## Step 14: Agent activity on tabs
+
+**Goal.** Each session's tab, profile name and `tidepool list` row shows what its agent is doing (`waiting`, `working`, `idle`, `ended`), and the tabs stay current without pressing the refresh key (D22, D31).
+
+**The sandy field.** Proposed in rappdw/sandy#685 and agreed with sandy's maintainers, not yet published. Build against this shape, on each `running_containers[]` entry, in both `light` and full mode:
+
+```json
+"activity": null | {
+  "summary": "waiting" | "working" | "idle" | "ended" | null,
+  "since": "<UTC>",
+  "sessions": [{"agent": "claude" | "codex", "session_id": "...", "session_name": null,
+                "state": "working", "since": "<UTC>", "last_event_ts": "<UTC>",
+                "subagents_active": 0, "detail": null}]
+}
+```
+
+`null` (or the field absent, as from every sandy today) means unknown. There is no not-computed marker. Detect by presence, never by sandy's version. If sandy's maintainers report a change to this shape before the step runs, the operator updates this brief first.
+
+**Build.**
+- **Parse** (step 01's parser): `activity` read strictly. An unknown `summary` or per-session `state` value is treated as unknown (`null`) for that item, never an error for the host; a malformed `activity` object makes that session's activity unknown and the host still succeeds. Unknown fields ignored. Times normalised to UTC (D15).
+- **Contracts doc:** `docs/SANDY-CONTRACTS.md` gains the field in a clearly marked "proposed, not yet published (rappdw/sandy#685)" section, to be moved into the contract table when sandy ships it.
+- **Document** (DESIGN 3.1): each session entry carries `activity` as `null` or `{"summary", "since", "sessions"}` (sessions as parsed). Additive; the tidepool document's `schema_version` stays 1 unless DESIGN says otherwise.
+- **`tidepool list`:** an `ACTIVITY` column: the summary and how long (`waiting 12m`, `working 3m`, `idle 2h`), blank when unknown. `--json` carries the field.
+- **Profiles and tabs** (`tidepool iterm`): the profile name and tab title get the suffix ` · STATE` for a known summary, nothing when unknown, after any existing ` (attached)` handling as DESIGN 3.5 orders it. Profile GUIDs do not change with the state.
+- **Polling** in the iTerm2 script, only while the tidepool window exists:
+  - every `activity_poll` seconds (new `[iterm]` key, integer, default 30, `0` turns polling off; minimum and validation as the planner decides), run a command that gathers every configured host in light mode and prints, per session (host plus sandbox), its summary;
+  - update the title of each tidepool tab whose session's summary changed. No profile rewrite, no tab opened, closed or moved, no group change;
+  - never two polls at once, and no poll while a refresh runs; a poll that runs longer than the interval delays the next one;
+  - a host that does not answer makes its sessions' state unknown (suffix removed), not the last value kept;
+  - a refresh still rewrites profiles, names included, as today.
+- **Docs.** README (list column, tab suffix, `activity_poll`), DESIGN 3.1, 3.2, 3.5, MAC-CHECKS.
+
+**Acceptance.**
+- Fixtures with `activity` (each summary value, `null`, absent, an unknown state value, a malformed object) give the expected parsed and merged values; existing fixtures without the field still parse unchanged.
+- `tidepool list` text and `--json` show the activity for those fixtures; blank and `null` for unknown.
+- Generated profiles for those fixtures have the suffix in name and tab title for each known summary and none for unknown; GUIDs equal those generated without activity.
+- With the faked `iterm2` module and fake hosts: a poll changes only the titles of tabs whose summary changed; a host that fails clears its tabs' suffixes; no poll starts while one or a refresh is running; `activity_poll = 0` starts no polling; no poll runs when there is no tidepool window.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac check** (after sandy publishes the field): a session whose agent asks a permission question shows `· waiting` on its tab within one poll interval, and `· working` again after it is answered.
