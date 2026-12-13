@@ -403,8 +403,10 @@ class PurityTest(unittest.TestCase):
             if isinstance(n, ast.Import):
                 mods.update(a.name.split(".")[0] for a in n.names)
             elif isinstance(n, ast.ImportFrom):
-                mods.add((n.module or "").split(".")[0])
-        self.assertLessEqual(mods, {"__future__", "dataclasses", "json", "typing"})
+                mods.add(n.module or "")
+        # Full module names: tidepool's own imports are listed exactly.
+        self.assertLessEqual(mods, {"__future__", "dataclasses", "json", "typing",
+                                    "tidepool.containerpath"})  # pure (step 15)
 
     def test_all_errors_are_print_state_errors(self):
         for e in (NotJSONError, UnsupportedSchemaError, ShapeError):
@@ -432,7 +434,9 @@ class FixtureHygieneTest(unittest.TestCase):
                 d = json.loads(f.read_bytes())
                 for s in walk(d):
                     if s.startswith(("/Users/", "/home/")):
-                        self.assertTrue(s.startswith(("/Users/user/", "/home/user/")), s)
+                        # /home/sandy is sandy's fixed in-container user (step 15).
+                        self.assertTrue(s.startswith(
+                            ("/Users/user/", "/home/user/", "/home/sandy/")), s)
                 if d["host_id"] is not None:
                     self.assertRegex(d["host_id"], r"^host-[a-z]$")
 

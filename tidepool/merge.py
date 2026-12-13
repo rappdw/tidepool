@@ -149,6 +149,12 @@ def _host_entry(result: HostResult, sessions: List[Dict[str, Any]]) -> Dict[str,
             "container": s.container,
         }
         entry["activity"] = _activity(s, warnings)
+        if s.container_workspace_problem is not None:
+            warnings.append(
+                f"{s.sandbox}: container_workspace_path is not understood "
+                f"({s.container_workspace_problem}); shown as unknown"
+            )
+        entry["container_workspace_path"] = s.container_workspace_path
         sessions.append(entry)
     unattachable = []
     for u in sorted(state.unattachable, key=lambda u: u.sandbox):

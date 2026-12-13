@@ -14,7 +14,7 @@ from tidepool.utctime import parse_utc
 _SESSION_KEYS = (
     "host", "sandbox", "workspace_path", "workspace_exists", "agents",
     "attached_clients", "started_at", "updated_at", "last_used_at", "container",
-    "activity", "group", "display_name",
+    "activity", "container_workspace_path", "group", "display_name",
 )
 
 
@@ -105,7 +105,7 @@ def _rebuild(s: Mapping[str, Any], groups: Sequence[GroupRule]) -> Dict[str, Any
     for k in _SESSION_KEYS:
         if k == "group":
             out[k] = list(match_group(groups, s["workspace_path"]))
-        elif k == "display_name" or k == "activity":
+        elif k in ("display_name", "activity", "container_workspace_path"):
             out[k] = None
         else:
             out[k] = copy.deepcopy(s[k])

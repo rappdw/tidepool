@@ -14,6 +14,7 @@ real output. Hosts are `host-a`/`host-b`, user is `user`, paths are under
 | `light-no-sessions.json` | Docker reachable, `running_containers: []`. |
 | `light-docker-unreachable.json` | `docker_reachable: false`, `running_containers: null`. |
 | `light-unattachable.json` | One good daemon session, one with no sandbox entry, one with `workspace_path: null`. |
+| `light-container-path.json` | Step 15, spec-derived from sandy `dd72a4c` (not real output), placeholders only. One host (`host-a`), sixteen daemon sessions whose `container_workspace_path` is each of: a path, `/`, `null`, absent, and eleven refused values (relative, `..`, `.`, empty component, trailing `/`, C0 and C1 control characters, a number, a list, a lone surrogate, the empty string), plus a spaced path; and one non-daemon container whose odd value is ignored. Expected values in `steps/15-container-paths.md` 6.1. |
 | `light-activity.json` | Step 14: one host (`host-a`), eleven daemon sessions with `activity` as each of: `waiting`, `working`, `idle`, `ended`, `null`, absent, an empty object, unknown values, a string (malformed), a bad `subagents_active`, an unreadable `since`; plus one non-daemon container whose `activity` is ignored. Times are against a document `generated_at` of `2026-12-07T12:00:00Z`. **Built from rappdw/sandy#685 and its comments (shape fixed for sandy 2.14.0), not from real output**: sandy has not shipped the field. |
 
 When a real sample is supplied, sanitise it and add it as `light-real-<hostkind>.json`
@@ -99,3 +100,5 @@ Step 11, invented, placeholders only (hosts `host-a`, `host-b`, `host-m`, user `
 `iterm/layout-misc.json` is `layout-grouped.json` with the ungrouped `beta` tab in the `misc` tab group and that group appended (colour `142, 142, 147`). Written by hand from the step 11 plan (4.7).
 
 `readme/host-b.json` and `readme/mac.json` gained sandboxes that are not running (`forge/api`, `forge/web` on host-b, `forge/cli` on the Mac) for the README's `tidepool groups --suggest` example; no other README output changes.
+
+Step 15 regenerated the merge goldens `merge/document-six-hosts.json` and `merge/document-grouped.json` additively: one `"container_workspace_path": null` line after `"activity": null` on every session.

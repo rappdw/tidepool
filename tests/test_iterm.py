@@ -390,7 +390,8 @@ class PureTest(unittest.TestCase):
     def test_iterm_imports_pure(self):
         tree = ast.parse((ROOT / "tidepool" / "iterm.py").read_text("utf-8"))
         allowed = {"__future__", "dataclasses", "datetime", "json", "re", "shlex",
-                   "typing", "uuid", "tidepool.listing", "tidepool.utctime"}
+                   "typing", "uuid", "tidepool.listing", "tidepool.utctime",
+                   "tidepool.containerpath"}
         mods = set()
         for n in ast.walk(tree):
             if isinstance(n, ast.Import):

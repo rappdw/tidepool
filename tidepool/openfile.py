@@ -8,8 +8,11 @@ iTerm2 took as the clicked word, so it is
 cleaned up here: surrounding quotes, backticks and brackets and trailing
 punctuation go, and a ``:LINE`` or ``:LINE:COLUMN`` suffix is kept for
 ``code -g``. A relative path is taken relative to the workspace, which is
-where an agent's paths are relative to (sandy mounts the workspace at the
-same path in the container). A document on the local host (Word,
+where an agent's paths are relative to. An absolute path inside the container
+is not the host's path (sandy mounts the workspace elsewhere), so when the
+profile passes ``--container-path`` (where the container sees the workspace,
+published by sandy), an absolute path under it is mapped to the same place
+under the workspace first (``map_target``). A document on the local host (Word,
 PowerPoint, Excel, PDF, HTML and the like, ``DOCUMENT_EXTENSIONS``) opens
 in the Mac's default app for its type instead: an HTML page in the browser.
 A failure is also shown as a macOS notification (``notify_argv``), since
@@ -24,6 +27,8 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from typing import Callable, List, Mapping, Optional
+
+from tidepool.containerpath import map_container_path
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _POSITION = re.compile(r"^(.*?)(?::([0-9]+))?(?::([0-9]+))?$", re.S)
@@ -150,6 +155,15 @@ def resolve(target: Target, workspace: str, *, local: bool, home: str) -> Option
     elif not path.startswith("/"):
         path = os.path.join(workspace, path)
     return Target(os.path.normpath(path), target.line, target.column)
+
+
+def map_target(target: Target, container_path: str, workspace: str) -> Target:
+    """TARGET moved from the container's workspace to the host's, with its
+    position; TARGET itself when its path is not under CONTAINER_PATH."""
+    mapped = map_container_path(target.path, container_path, workspace)
+    if mapped is None:
+        return target
+    return Target(mapped, target.line, target.column)
 
 
 def find_code(

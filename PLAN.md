@@ -20,7 +20,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 12 | Workspace picker for `tidepool start` | 11 | done |
 | 13 | Open the window first, refresh after | 12 | done |
 | 14 | Agent activity on tabs | 13 | done |
-| 15 | Cmd-click maps container paths to the host | 14 | todo |
+| 15 | Cmd-click maps container paths to the host | 14 | done |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 

@@ -67,6 +67,7 @@
       "last_used_at": "2026-11-30T09:00:00Z",
       "container": "sandy-alpha-1111aaaa",
       "activity": null,
+      "container_workspace_path": null,
       "group": [
         "work"
       ],
@@ -84,6 +85,7 @@
       "last_used_at": "2026-11-29T18:00:00Z",
       "container": "sandy-beta-2222bbbb",
       "activity": null,
+      "container_workspace_path": null,
       "group": [],
       "display_name": "beta"
     },
@@ -101,6 +103,7 @@
       "last_used_at": "2026-04-20T14:45:00Z",
       "container": "sandy-zork-3dfda686",
       "activity": null,
+      "container_workspace_path": null,
       "group": [
         "work",
         "foo"
@@ -121,6 +124,7 @@
       "last_used_at": "2026-11-30T09:00:00Z",
       "container": "sandy-alpha-1111aaaa",
       "activity": null,
+      "container_workspace_path": null,
       "group": [
         "work"
       ],

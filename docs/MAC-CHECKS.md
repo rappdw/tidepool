@@ -651,6 +651,37 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 **If not:** Run `tidepool open --print -- HOST WORKSPACE PATH` with the tab's host, workspace and the clicked path, and report its output. Report whether a plain Cmd-click did nothing but Cmd-Option-click worked (tmux taking the click), and whether a path with a space or in backticks broke.
 
+### F2. Absolute container paths open on the host
+
+**Source:** 15.M1
+
+**Run:**
+
+1. On a host with sandy 2.14.0 or later, with a session running, run `tidepool list --json` and find that session's `container_workspace_path` (for example `/home/sandy/dev/proj`). Before 2.14.0 it is `null` and the rest of this check does not apply.
+2. Press the refresh key, or run `tidepool iterm`.
+3. In that session's tab on a remote host, attach and ask the agent to print an absolute path of a file in the workspace (or run `realpath README.md`). Cmd-click it, then the same path with `:5`.
+4. Cmd-click a relative path, such as `README.md`.
+5. Do steps 3 and 4 in a tab for a session on this Mac.
+6. Cmd-click `/tmp` or a path under `/home/sandy/.claude`.
+7. In a terminal: `tidepool open --print --container-path=/home/sandy/dev/proj -- ALIAS WORKSPACE /home/sandy/dev/proj/README.md:5`, with that session's value and `WORKSPACE`.
+
+**Expect:** (3) VS Code opens the host's file (not an empty, unsaved one), then at line 5. (4) The file opens as before. (5) The local file opens. A `.docx` opens in Word. (6) Not mapped: the path is passed as clicked. (7) `.../code --remote ssh-remote+ALIAS -g WORKSPACE/README.md:5`.
+
+**If not:** Report the profile's Semantic History text (Settings > Profiles > that profile > Advanced) and the output of step 7.
+
+### F3. A tab open before the refresh picks up the new command
+
+**Source:** 15.M2
+
+**Run:**
+
+1. With a tab open from before sandy 2.14.0 was installed on its host, or from before this version of tidepool, press the refresh key without closing the tab.
+2. Cmd-click an absolute container path in it.
+
+**Expect:** It opens the host file, as in F2, without reopening the tab.
+
+**If not:** Close and reopen the tab, try again, and record which one worked. That tells whether iTerm2 3.x applies a changed dynamic profile's Semantic History to open tabs.
+
 ## tidepool start
 
 `SCRATCH` is a new, empty folder on the host, such as `/home/YOU/dev/tp-scratch` (on a Mac host, `/Users/YOU/dev/tp-scratch`), made with `mkdir` first. After each check that starts a session, stop it on the host with `sandy --stop --workspace SCRATCH`.
@@ -929,6 +960,8 @@ At the first question of the last command press Ctrl-D.
 | T20 | |
 | T21 | |
 | F1 | |
+| F2 | |
+| F3 | |
 | S1 | |
 | S2 | |
 | S3 | |

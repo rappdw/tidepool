@@ -44,8 +44,9 @@ from tidepool.iterm_files import (
 from tidepool.listing import exit_status, format_started, render_list
 from tidepool.listing import printable
 from tidepool.merge import build_document, dumps_document
+from tidepool.containerpath import container_path_problem
 from tidepool.openfile import (
-    code_argv, document_argv, find_code, is_document, notify_failure,
+    code_argv, document_argv, find_code, is_document, map_target, notify_failure,
     parse_clicked, parse_url, resolve, url_argv,
 )
 from tidepool.survey import survey as take_survey
@@ -163,6 +164,11 @@ def build_parser() -> argparse.ArgumentParser:
         "the browser (run by iTerm2's Semantic History)",
     )
     add_config_option(o)
+    o.add_argument(
+        "--container-path", metavar="PATH", dest="container_path", default=None,
+        help="where the session's container sees WORKSPACE (from sandy); an "
+        "absolute path under it is opened at the same place under WORKSPACE",
+    )
     o.add_argument(
         "--print", action="store_true", dest="print_only",
         help="print the command instead of running it",
@@ -551,10 +557,19 @@ def _open_clicked(args: argparse.Namespace) -> int:
         raise _OpenFailed(
             "open: WORKSPACE must be an absolute path, "
             f"not {printable(repr(args.workspace))}", 2)
+    container_path = args.container_path
+    if container_path is not None:
+        reason = container_path_problem(container_path)
+        if reason is not None:
+            raise _OpenFailed(
+                "open: --container-path must be an absolute path as sandy "
+                f"reports it ({reason}), not {printable(repr(container_path))}", 2)
     url = parse_url(args.text)
     if url is not None:
         return _run_or_print(url_argv(url), args.print_only)
     target = parse_clicked(args.text)
+    if target is not None and container_path is not None:
+        target = map_target(target, container_path, args.workspace)
     if target is not None:
         target = resolve(target, args.workspace, local=host.local,
                          home=os.path.expanduser("~"))

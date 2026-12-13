@@ -13,6 +13,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from tidepool.containerpath import container_path_problem
 from tidepool.listing import activity_summary, printable
 
 GUID_PREFIX = "tidepool-"
@@ -68,6 +69,19 @@ def usable_path(path: Optional[str]) -> Optional[str]:
     return path
 
 
+def usable_container_path(session: Mapping[str, Any]) -> Optional[str]:
+    """The session's ``container_workspace_path`` when it can go in a profile's
+    command (D32), else None: a string sandy's rules accept, whose
+    ``--container-path=`` word has no control character, ``$$`` or ``\\1``."""
+    value = session.get("container_workspace_path")
+    if not isinstance(value, str) or container_path_problem(value) is not None:
+        return None
+    word = "--container-path=" + value
+    if _CONTROL.search(word) or "$$" in word or "\\1" in word:
+        return None
+    return value
+
+
 def attach_argv(
     tidepool_command: Sequence[str],
     session: Mapping[str, Any],
@@ -102,6 +116,9 @@ def open_argv(
     argv += list(tidepool_command) + ["open"]
     if config_path:
         argv.append("--config=" + config_path)
+    container_path = usable_container_path(session)
+    if container_path is not None:
+        argv.append("--container-path=" + container_path)
     return argv + ["--", session["host"], session["workspace_path"]]
 
 
