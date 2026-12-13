@@ -7,6 +7,7 @@ import contextlib
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -48,6 +49,15 @@ from tidepool.containerpath import container_path_problem
 from tidepool.openfile import (
     code_argv, document_argv, find_code, is_document, map_target, notify_failure,
     parse_clicked, parse_url, resolve, url_argv,
+)
+from tidepool.remotedoc import (
+    MB,
+    CopyError,
+    copies_root,
+    copy_argv,
+    copy_destination,
+    copy_document,
+    no_ssh_message,
 )
 from tidepool.survey import survey as take_survey
 from tidepool.suggest import propose, render_suggest
@@ -576,6 +586,9 @@ def _open_clicked(args: argparse.Namespace) -> int:
     if target is None:
         raise _OpenFailed(f"open: {printable(repr(args.text))} is not a path "
                           "tidepool can open", 1)
+    if not host.local and is_document(target.path):
+        return _open_remote_document(host.alias, target.path,
+                                     config.max_document_mb, args.print_only)
     if host.local and not os.path.exists(target.path):
         raise _OpenFailed(f"open: {printable(target.path)}: no such file", 1)
     if host.local and is_document(target.path):
@@ -588,6 +601,25 @@ def _open_clicked(args: argparse.Namespace) -> int:
             "command in PATH), then run `tidepool iterm` in a terminal", 1)
     return _run_or_print(code_argv(code, target, host.alias, local=host.local),
                          args.print_only)
+
+
+def _open_remote_document(alias: str, path: str, mb: int, print_only: bool) -> int:
+    """Copy a document from a remote host and open the copy (3.7, D33)."""
+    if print_only:
+        ssh = shutil.which("ssh", path=os.environ.get("PATH") or os.defpath)
+        if ssh is None:
+            raise _OpenFailed(no_ssh_message(alias), 1)
+        dest = copy_destination(copies_root(os.environ), alias, path)
+        quote = lambda argv: " ".join(shlex.quote(w) for w in argv)  # noqa: E731
+        print(quote(copy_argv(ssh, alias, path, mb * MB)))
+        print("copy to " + shlex.quote(dest))
+        print(quote(document_argv(dest)))
+        return 0
+    try:
+        dest = copy_document(alias, path, mb, os.environ)
+    except CopyError as e:
+        raise _OpenFailed(e.message, 1)
+    return _run_or_print(document_argv(dest), False)
 
 
 def _run_or_print(argv: Sequence[str], print_only: bool) -> int:

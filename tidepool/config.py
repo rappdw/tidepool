@@ -24,6 +24,9 @@ DEFAULT_TIMEOUT = 10.0
 DEFAULT_ACTIVITY_POLL = 30
 ACTIVITY_POLL_MIN = 5
 ACTIVITY_POLL_MAX = 3600
+DEFAULT_MAX_DOCUMENT_MB = 100
+MAX_DOCUMENT_MB_MIN = 1
+MAX_DOCUMENT_MB_MAX = 1024
 MAX_TIMEOUT = 300.0
 ALIAS_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
 _HOST_SECTION = re.compile(r"host[ \t]+(\S+)[ \t]*")
@@ -48,6 +51,7 @@ class Config:
     parent_profile: Optional[str] = None
     ungrouped_group: str = DEFAULT_UNGROUPED
     activity_poll: int = DEFAULT_ACTIVITY_POLL
+    max_document_mb: int = DEFAULT_MAX_DOCUMENT_MB
 
     def host(self, alias: str) -> Optional[Host]:
         for h in self.hosts:
@@ -195,6 +199,7 @@ def parse_config(text: str, path: str) -> Config:
     parent_profile = None
     ungrouped_group = None
     activity_poll = DEFAULT_ACTIVITY_POLL
+    max_document_mb = DEFAULT_MAX_DOCUMENT_MB
     for name in p.sections():
         items = p[name]
         if name == "iterm":
@@ -233,6 +238,24 @@ def parse_config(text: str, path: str) -> Config:
                         f"{ACTIVITY_POLL_MAX}, not {raw!r}",
                     )
                 activity_poll = n
+            continue
+        if name == "open":
+            for key in items:
+                if key != "max_document_mb":
+                    raise ConfigError(path, f"[open]: unknown key {key}")
+            if "max_document_mb" in items:
+                raw = items["max_document_mb"]
+                value = raw.strip()
+                ok = re.fullmatch(r"[0-9]+", value, re.ASCII) is not None
+                n = int(value) if ok else -1
+                if not ok or not (MAX_DOCUMENT_MB_MIN <= n <= MAX_DOCUMENT_MB_MAX):
+                    raise ConfigError(
+                        path,
+                        "[open]: max_document_mb must be a whole number of "
+                        f"megabytes from {MAX_DOCUMENT_MB_MIN} to "
+                        f"{MAX_DOCUMENT_MB_MAX}, not {raw!r}",
+                    )
+                max_document_mb = n
             continue
         if name == "tidepool":
             for key in items:
@@ -340,4 +363,5 @@ def parse_config(text: str, path: str) -> Config:
         parent_profile=parent_profile,
         ungrouped_group=effective,
         activity_poll=activity_poll,
+        max_document_mb=max_document_mb,
     )

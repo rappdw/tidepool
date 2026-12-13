@@ -1,5 +1,7 @@
 import json
 import os
+import re
+import shlex
 import stat
 import sys
 import tempfile
@@ -225,6 +227,32 @@ class CliTest(unittest.TestCase):
             return []
         return [json.loads(x)[-1] for x in self.nlog.read_text().splitlines()]
 
+    def check_remote_copy(self, text, base):
+        sbin = self.root / "sbin"
+        sbin.mkdir()
+        ssh = sbin / "ssh"
+        ssh.write_text("#!/bin/sh\nexit 99\n")
+        ssh.chmod(ssh.stat().st_mode | stat.S_IXUSR)
+        tmpdir = self.root / "tmpdir"
+        tmpdir.mkdir()
+        env = {"PATH": os.pathsep.join([str(sbin), str(self.bin), str(self.nbin),
+                                        "/usr/bin:/bin"]),
+               "HOME": str(self.root), "CODE_LOG": str(self.log),
+               "NOTIFY_LOG": str(self.nlog), "TMPDIR": str(tmpdir)}
+        r = run_tidepool(["open", "--config", str(self.cfg), "--print", "--",
+                          "host-b", str(self.ws), text], env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = r.stdout.splitlines()
+        self.assertEqual(len(lines), 3, r.stdout)
+        self.assertTrue(lines[0].startswith(
+            shlex.quote(str(ssh)) + " -n -T -o BatchMode=yes"), lines[0])
+        m = re.fullmatch(re.escape("copy to " + str(tmpdir) + "/tidepool-open/host-b/")
+                         + "[0-9a-f]{16}/" + re.escape(base), lines[1])
+        self.assertIsNotNone(m, lines[1])
+        self.assertEqual(lines[2], "/usr/bin/open " + lines[1][len("copy to "):])
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(list(tmpdir.iterdir()), [])
+
     def test_failure_is_notified(self):
         r = self.run_open("mac", "docs/missing.md")
         self.assertEqual(r.returncode, 1)
@@ -315,11 +343,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.stdout, "/usr/bin/open %s\n" % (self.ws / "forge-options-slides.html"))
         self.assertEqual(self.calls(), [])
 
-    def test_remote_html_still_goes_to_code(self):
-        r = self.run_open("host-b", "site/index.html")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.calls(), [["--remote", "ssh-remote+host-b", "-g",
-                                         str(self.ws / "site" / "index.html")]])
+    def test_remote_html_is_copied_not_code(self):
+        self.check_remote_copy('site/index.html', 'index.html')
 
     def test_local_missing_document_not_opened(self):
         r = self.run_open("mac", "docs/missing.xlsx", "--print")
@@ -327,11 +352,8 @@ class CliTest(unittest.TestCase):
         self.assertIn("no such file", r.stderr)
         self.assertEqual(r.stdout, "")
 
-    def test_remote_document_still_goes_to_code(self):
-        r = self.run_open("host-b", "docs/Deck.pptx")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.calls(), [["--remote", "ssh-remote+host-b", "-g",
-                                         str(self.ws / "docs" / "Deck.pptx")]])
+    def test_remote_document_is_copied_not_code(self):
+        self.check_remote_copy('docs/Deck.pptx', 'Deck.pptx')
 
     def test_unknown_host(self):
         r = self.run_open("host-z", "docs/A.md")
