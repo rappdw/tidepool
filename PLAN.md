@@ -20,6 +20,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 12 | Workspace picker for `tidepool start` | 11 | done |
 | 13 | Open the window first, refresh after | 12 | done |
 | 14 | Agent activity on tabs | 13 | done |
+| 15 | Cmd-click maps container paths to the host | 14 | todo |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
@@ -361,3 +362,24 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - With the faked `iterm2` module and fake hosts: a poll changes only the titles of tabs whose summary changed; a host that fails clears its tabs' suffixes; no poll starts while one or a refresh is running; `activity_poll = 0` starts no polling; no poll runs when there is no tidepool window.
 - The existing tests pass unchanged except where this brief names a change.
 - **Mac check** (after sandy publishes the field): a session whose agent asks a permission question shows `· waiting` on its tab within one poll interval, and `· working` again after it is answered.
+
+## Step 15: Cmd-click maps container paths to the host
+
+**Goal.** Cmd-clicking an absolute path that an agent printed inside its container (`/home/sandy/dev/proj/src/x.py`) opens the same file on the host, as a relative path already does (D23, D32, tidepool#41). Today the container path is passed to the host unchanged, and VS Code opens an empty, unsaved file, because sandy mounts a workspace under `$HOME` at `/home/sandy/<path relative to $HOME>`, not at its host path.
+
+**The sandy field.** `running_containers[].container_workspace_path`, rappdw/sandy#689, merged to sandy's `build` as `dd72a4c` and shipping in sandy 2.14.0, not yet released. Build against `SPEC_INTROSPECTION.md` at `dd72a4c` (the `container_workspace_path` paragraph, "Joining a path an agent printed to the host" and its two caveats; the example output near its line 392). In short: on every `running_containers[]` entry in both modes, right after `activity`, a string or `null`; `null` means unknown (older sandy, proxy sidecar, invalid marker), and the field absent, as from every released sandy today, means the same. Detect by presence, never by sandy's version; `schema_version` stays 4. The value is never derived by tidepool from sandy's mount rule (D2).
+
+**Build.**
+- **Parse** (step 01's parser): `container_workspace_path` read strictly: a string that is absolute, has no control character, and has no empty, `.` or `..` component and no trailing `/` (except `/` itself), else unknown for that session only, never an error for the host. Unknown fields ignored.
+- **Contracts doc:** `docs/SANDY-CONTRACTS.md` gains the field beside `activity` in the "proposed, shape fixed for sandy 2.14.0" section, quoting the join rule and both caveats.
+- **Document** (DESIGN 3.1): each session entry carries `container_workspace_path` (string or `null`), after `activity`. A session carried forward from a host that did not answer gets `null`, as `activity` does. Additive; `schema_version` stays 1 unless DESIGN says otherwise.
+- **Profiles** (D32, DESIGN 3.5): when a session's value is a string, its Semantic History command passes it to `tidepool open` as `--container-path=VALUE`; when it is `null` the option is left out and the command is exactly as today. A value that cannot be put in an iTerm2 command safely (the same tests the workspace path gets) leaves the option out rather than skipping the profile. Profile GUIDs do not change.
+- **`tidepool open`** (DESIGN 3.7): a new `--container-path PATH` option. After the existing clean-up and before anything else, a clicked absolute path P is mapped to `WORKSPACE + REST` only when P is `PATH + REST` and REST is empty or starts with `/` (when PATH is `/`, every absolute path matches). Every other path is left as today: relative paths still join `WORKSPACE`, paths outside the container workspace (`/tmp/...`, `/home/sandy/.claude/...`) are not mapped. The mapping applies to local and remote hosts alike, and before the local document check, so a mapped local `.docx` opens in its default app. `--print` shows the mapped command. Without the option, behaviour is unchanged.
+- **Docs.** README (Cmd-click section: absolute container paths, needs sandy 2.14.0; markdown links rendered as terminal hyperlinks never reach tidepool), DESIGN 3.1, 3.5, 3.7, and section 5 item 5 (correct "sandy mounts the workspace at the same path"), MAC-CHECKS.
+
+**Acceptance.**
+- Fixtures with `container_workspace_path` (a path, `/`, `null`, absent, and invalid values: relative, `..`, trailing `/`, a control character, a non-string) give the expected parsed and merged values; existing fixtures without the field still parse unchanged; a carried session has `null`.
+- Generated profiles: with a value, the Semantic History command has `--container-path=VALUE`, correctly quoted; with `null`, the command equals today's byte for byte; GUIDs unchanged either way.
+- `tidepool open --print`, local and remote host: a path equal to the container path, one under it (with and without `:LINE:COLUMN`), a sibling with the same prefix (`/home/sandy/dev/p` vs `/home/sandy/dev/proj/x`), a path outside it, a relative path, and the `/` case each give the expected command; without `--container-path` every existing test result is unchanged.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac check** (after sandy 2.14.0 is on the host): in a remote session's tab, Cmd-click an absolute path the agent printed (`/home/sandy/...`); VS Code opens that file on the host, not an empty one. A relative path still works.
