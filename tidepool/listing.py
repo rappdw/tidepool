@@ -20,6 +20,10 @@ LEGEND = (
 _HOME = re.compile(r"/(?:Users|home)/[^/]+(/.*)?")
 _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _HEADER = ("NAME", "HOST", "WORKSPACE", "AGENTS", "CLIENTS", "STARTED")
+# The same as printstate.ACTIVITY_STATES (a test holds them together); not
+# imported, so this module stays free of anything but the clock-less basics.
+ACTIVITY_STATES = ("waiting", "working", "idle", "ended")
+_ACTIVITY_HEADER = "ACTIVITY"
 
 
 def printable(text: str) -> str:
@@ -54,6 +58,38 @@ def format_started(v: Any, tz: Optional[tzinfo]) -> str:
     if moment is None:
         return "unknown"
     return moment.astimezone(tz).strftime("%Y-%m-%d %H:%M")
+
+
+def activity_summary(session: Mapping[str, Any]) -> Optional[str]:
+    """The session's activity summary if it is a known state, else None."""
+    a = session.get("activity")
+    if not isinstance(a, dict):
+        return None
+    v = a.get("summary")
+    return v if isinstance(v, str) and v in ACTIVITY_STATES else None
+
+
+def format_activity(
+    session: Mapping[str, Any],
+    generated_at: Optional[str],
+    tz: Optional[tzinfo] = None,
+) -> str:
+    """``waiting since 13:02``: the state and when it began, in local time (D15).
+    The local date is added when that is not the day of ``generated_at``; with
+    no readable ``generated_at`` the date is always shown. Blank when unknown;
+    the state alone when ``since`` is missing or unreadable."""
+    summary = activity_summary(session)
+    if summary is None:
+        return ""
+    raw = session["activity"].get("since")
+    since = parse_utc(raw) if isinstance(raw, str) else None
+    if since is None:
+        return summary
+    local = since.astimezone(tz)
+    day = parse_utc(generated_at) if isinstance(generated_at, str) else None
+    if day is not None and day.astimezone(tz).date() == local.date():
+        return f"{summary} since {local.strftime('%H:%M')}"
+    return f"{summary} since {local.strftime('%Y-%m-%d %H:%M')}"
 
 
 def _group(s: Mapping[str, Any]) -> Tuple[str, ...]:
@@ -109,9 +145,17 @@ def render_list(
     if not sessions:
         out = "no running sessions\n"
     else:
-        rows = [_HEADER] + [_row(s, tz) for s in sessions]
+        header = _HEADER
+        rows_body = [_row(s, tz) for s in sessions]
+        if any(activity_summary(s) is not None for s in sessions):
+            header = _HEADER + (_ACTIVITY_HEADER,)
+            rows_body = [
+                r + (format_activity(s, document.get("generated_at"), tz),)
+                for r, s in zip(rows_body, sessions)
+            ]
+        rows = [header] + rows_body
         rows = [tuple(printable(c) for c in r) for r in rows]
-        widths = [max(len(r[i]) for r in rows) for i in range(len(_HEADER))]
+        widths = [max(len(r[i]) for r in rows) for i in range(len(header))]
 
         def line(r: Tuple[str, ...]) -> str:
             return "  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip() + "\n"

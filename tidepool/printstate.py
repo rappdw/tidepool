@@ -10,11 +10,35 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 SUPPORTED_SCHEMA_VERSION = 4
+ACTIVITY_STATES = ("waiting", "working", "idle", "ended")
 HEAD_LIMIT = 64  # bytes of raw output kept in a not-JSON error
 
 NO_SANDBOX_ENTRY = "no-sandbox-entry"
 WORKSPACE_UNKNOWN = "workspace-unknown"
 DUPLICATE_SESSION = "duplicate-session"
+
+
+@dataclass(frozen=True)
+class AgentActivity:
+    """One agent session's entry in ``activity.sessions`` (rappdw/sandy#685)."""
+
+    agent: Optional[str]
+    session_id: Optional[str]
+    session_name: Optional[str]
+    state: Optional[str]
+    since: Optional[str]
+    last_event_ts: Optional[str]
+    subagents_active: Optional[int]
+    detail: Optional[str]
+
+
+@dataclass(frozen=True)
+class Activity:
+    """What a session's agents are doing, as sandy reports it."""
+
+    summary: Optional[str]
+    since: Optional[str]
+    sessions: Optional[Tuple[AgentActivity, ...]]
 
 
 @dataclass(frozen=True)
@@ -30,6 +54,8 @@ class Session:
     started_at: Optional[str]
     updated_at: Optional[str]
     last_used_at: Optional[str]
+    activity: Optional[Activity] = None
+    activity_problem: Optional[str] = None  # why a present activity was not understood
 
 
 @dataclass(frozen=True)
@@ -193,6 +219,67 @@ def _opt_agents(obj: Dict[str, Any], path: str) -> Optional[Tuple[str, ...]]:
     return tuple(v)
 
 
+def _state(obj: Dict[str, Any], key: str, path: str) -> Optional[str]:
+    """A known activity state, None for null or an unknown string."""
+    v = obj.get(key)
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise _bad(_join(path, key), "a string or null", v)
+    return v if v in ACTIVITY_STATES else None
+
+
+def _agent_activity(item: Dict[str, Any], path: str) -> AgentActivity:
+    sub = item.get("subagents_active")
+    if sub is not None and (
+        isinstance(sub, bool) or not isinstance(sub, int) or sub < 0
+    ):
+        raise _bad(
+            _join(path, "subagents_active"), "a non-negative integer or null", sub
+        )
+    return AgentActivity(
+        agent=_opt_str(item, "agent", path),
+        session_id=_opt_str(item, "session_id", path),
+        session_name=_opt_str(item, "session_name", path),
+        state=_state(item, "state", path),
+        since=_opt_str(item, "since", path),
+        last_event_ts=_opt_str(item, "last_event_ts", path),
+        subagents_active=sub,
+        detail=_opt_str(item, "detail", path),
+    )
+
+
+def parse_activity(
+    container: Dict[str, Any], cpath: str
+) -> Tuple[Optional[Activity], Optional[str]]:
+    """(activity, None) or (None, problem). Never raises. Unknown values are
+    unknown for that item only; a malformed object is a problem."""
+    raw = container.get("activity")
+    if raw is None:
+        return None, None
+    path = f"{cpath}.activity"
+    try:
+        if not isinstance(raw, dict):
+            raise _bad(path, "an object or null", raw)
+        summary = _state(raw, "summary", path)
+        since = _opt_str(raw, "since", path)
+        listed = raw.get("sessions")
+        items: Optional[Tuple[AgentActivity, ...]] = None
+        if listed is not None:
+            if not isinstance(listed, list):
+                raise _bad(f"{path}.sessions", "a list or null", listed)
+            built = []
+            for k, item in enumerate(listed):
+                ipath = f"{path}.sessions[{k}]"
+                if not isinstance(item, dict):
+                    raise _bad(ipath, "an object", item)
+                built.append(_agent_activity(item, ipath))
+            items = tuple(built)
+        return Activity(summary, since, items), None
+    except ShapeError as e:
+        return None, str(e)
+
+
 def _object_list(doc: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
     v = doc.get(key)
     if not isinstance(v, list):
@@ -349,6 +436,7 @@ def parse_print_state(raw: bytes) -> HostState:
             continue
         if not isinstance(wp, str) or wp == "":
             raise _bad(f"{spath}.workspace_path", "a non-empty string or null", wp)
+        activity, activity_problem = parse_activity(c, cpath)
         sessions.append(
             Session(
                 sandbox=sandbox,
@@ -360,6 +448,8 @@ def parse_print_state(raw: bytes) -> HostState:
                 started_at=started,
                 updated_at=updated,
                 last_used_at=_opt_str(sb, "last_used_at", spath),
+                activity=activity,
+                activity_problem=activity_problem,
             )
         )
 

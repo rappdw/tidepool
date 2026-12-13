@@ -78,6 +78,39 @@ def _time(
     return out
 
 
+def _activity(s: Any, warnings: List[str]) -> Optional[Dict[str, Any]]:
+    """The document's ``activity`` object for a parsed session (DESIGN 3.1)."""
+    if s.activity_problem is not None:
+        warnings.append(
+            f"{s.sandbox}: activity is not understood ({s.activity_problem}); "
+            "shown as unknown"
+        )
+    a = s.activity
+    if a is None:
+        return None
+    since = _time(a.since, s.sandbox, "activity.since", warnings)
+    items = None
+    if a.sessions is not None:
+        items = []
+        for k, it in enumerate(a.sessions):
+            p = f"activity.sessions[{k}]"
+            items.append(
+                {
+                    "agent": it.agent,
+                    "session_id": it.session_id,
+                    "session_name": it.session_name,
+                    "state": it.state,
+                    "since": _time(it.since, s.sandbox, p + ".since", warnings),
+                    "last_event_ts": _time(
+                        it.last_event_ts, s.sandbox, p + ".last_event_ts", warnings
+                    ),
+                    "subagents_active": it.subagents_active,
+                    "detail": it.detail,
+                }
+            )
+    return {"summary": a.summary, "since": since, "sessions": items}
+
+
 def _host_entry(result: HostResult, sessions: List[Dict[str, Any]]) -> Dict[str, Any]:
     state = result.state
     if state is None:
@@ -101,22 +134,22 @@ def _host_entry(result: HostResult, sessions: List[Dict[str, Any]]) -> Dict[str,
                 f"host {result.alias}: duplicate session for sandbox {s.sandbox}"
             )
         seen.add(s.sandbox)
-        sessions.append(
-            {
-                "host": result.alias,
-                "sandbox": s.sandbox,
-                "workspace_path": s.workspace_path,
-                "workspace_exists": s.workspace_exists,
-                "agents": None if s.agents is None else list(s.agents),
-                "attached_clients": s.attached_clients,
-                "started_at": _time(s.started_at, s.sandbox, "started_at", warnings),
-                "updated_at": _time(s.updated_at, s.sandbox, "updated_at", warnings),
-                "last_used_at": _time(
-                    s.last_used_at, s.sandbox, "last_used_at", warnings
-                ),
-                "container": s.container,
-            }
-        )
+        entry = {
+            "host": result.alias,
+            "sandbox": s.sandbox,
+            "workspace_path": s.workspace_path,
+            "workspace_exists": s.workspace_exists,
+            "agents": None if s.agents is None else list(s.agents),
+            "attached_clients": s.attached_clients,
+            "started_at": _time(s.started_at, s.sandbox, "started_at", warnings),
+            "updated_at": _time(s.updated_at, s.sandbox, "updated_at", warnings),
+            "last_used_at": _time(
+                s.last_used_at, s.sandbox, "last_used_at", warnings
+            ),
+            "container": s.container,
+        }
+        entry["activity"] = _activity(s, warnings)
+        sessions.append(entry)
     unattachable = []
     for u in sorted(state.unattachable, key=lambda u: u.sandbox):
         unattachable.append(

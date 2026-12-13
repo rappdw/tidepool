@@ -14,9 +14,13 @@ real output. Hosts are `host-a`/`host-b`, user is `user`, paths are under
 | `light-no-sessions.json` | Docker reachable, `running_containers: []`. |
 | `light-docker-unreachable.json` | `docker_reachable: false`, `running_containers: null`. |
 | `light-unattachable.json` | One good daemon session, one with no sandbox entry, one with `workspace_path: null`. |
+| `light-activity.json` | Step 14: one host (`host-a`), eleven daemon sessions with `activity` as each of: `waiting`, `working`, `idle`, `ended`, `null`, absent, an empty object, unknown values, a string (malformed), a bad `subagents_active`, an unreadable `since`; plus one non-daemon container whose `activity` is ignored. Times are against a document `generated_at` of `2026-12-07T12:00:00Z`. **Built from rappdw/sandy#685 and its comments (shape fixed for sandy 2.14.0), not from real output**: sandy has not shipped the field. |
 
 When a real sample is supplied, sanitise it and add it as `light-real-<hostkind>.json`
 rather than editing these.
+
+
+Step 14 regenerated, additively: `merge/document-six-hosts.json` and `merge/document-grouped.json` gain `"activity": null` on each session; `iterm/layout-grouped.json` and `iterm/layout-misc.json` gain `"title"` on each tab. No other line changed.
 
 ## merge/
 

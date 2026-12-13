@@ -140,7 +140,7 @@ class CarryTest(unittest.TestCase):
         out = carry(doc([down("host-a")], T2), prev)
         want = ["host", "sandbox", "workspace_path", "workspace_exists", "agents",
                 "attached_clients", "started_at", "updated_at", "last_used_at",
-                "container", "group", "display_name"]
+                "container", "activity", "group", "display_name"]
         for s in out["sessions"]:
             self.assertEqual(list(s), want)
 

@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from tidepool.listing import printable
+from tidepool.listing import activity_summary, printable
 
 GUID_PREFIX = "tidepool-"
 GUID_NAMESPACE = uuid.UUID("e5b72144-44c6-4314-9d14-97598ec97db8")
@@ -21,6 +21,7 @@ LAYOUT_VERSION = 1
 TAG_ROOT = "tidepool"
 UNGROUPED_TAG = "tidepool/no group"
 ATTACHED_SUFFIX = " (attached)"
+ACTIVITY_SEPARATOR = " \u00b7 "
 PALETTE = (
     (0, 122, 255), (175, 82, 222), (52, 199, 89), (255, 149, 0),
     (255, 45, 85), (90, 200, 250), (255, 204, 0), (88, 86, 214),
@@ -52,6 +53,12 @@ def tab_title(session: Mapping[str, Any]) -> str:
     host = session["host"]
     name = re.sub(" @ " + re.escape(host) + r"(?= \[|$)", "", _name(session), count=1)
     return printable(f"{host}:{name}")
+
+
+def activity_suffix(session: Mapping[str, Any]) -> str:
+    """`` · STATE`` for a known activity summary, else nothing."""
+    summary = activity_summary(session)
+    return "" if summary is None else ACTIVITY_SEPARATOR + summary
 
 
 def usable_path(path: Optional[str]) -> Optional[str]:
@@ -180,6 +187,16 @@ def start_argv(tidepool_command: Sequence[str],
     return argv
 
 
+def activity_argv(
+    tidepool_command: Sequence[str], config_path: Optional[str] = None
+) -> List[str]:
+    """The command the iTerm2 script polls (layout `activity_argv`)."""
+    argv = list(tidepool_command) + ["list", "--json"]
+    if config_path:
+        argv.append("--config=" + config_path)
+    return argv
+
+
 def render_iterm(
     document: Mapping[str, Any],
     *,
@@ -190,6 +207,8 @@ def render_iterm(
     parent_profile: Optional[str] = None,
     start_argv: Optional[Sequence[str]] = None,
     ungrouped_group: Optional[str] = None,
+    activity_poll: Optional[int] = None,
+    activity_argv: Optional[Sequence[str]] = None,
 ) -> Rendered:
     path_env = usable_path(path_env)
     version = document.get("schema_version")
@@ -236,7 +255,11 @@ def render_iterm(
                 )
                 continue
             clients = s.get("attached_clients") or 0
-            name = printable(_name(s)) + (ATTACHED_SUFFIX if clients > 0 else "")
+            name = (
+                printable(_name(s))
+                + (ATTACHED_SUFFIX if clients > 0 else "")
+                + activity_suffix(s)
+            )
             title = tab_title(s)
             profile: Dict[str, Any] = {
                 "Name": interp_escape(name),
@@ -247,7 +270,7 @@ def render_iterm(
                 # Set as the tab's title override when the tab opens, so the
                 # shell and tmux cannot replace it (iTerm2 PseudoTerminal.m).
                 "Use Custom Tab Title": True,
-                "Custom Tab Title": interp_escape(title),
+                "Custom Tab Title": interp_escape(title + activity_suffix(s)),
                 "Custom Command": "Yes",
                 "Command": command_line(argv),
                 "Semantic History": semantic_history(oargv),
@@ -274,6 +297,7 @@ def render_iterm(
                     "group": "/".join(path) or None,
                     "host": host,
                     "sandbox": sandbox,
+                    "title": interp_escape(title),
                 }
             )
     misc_used = False
@@ -310,6 +334,10 @@ def render_iterm(
         layout["parent_profile"] = parent_profile
     if start_argv is not None:
         layout["start_argv"] = list(start_argv)
+    if activity_poll is not None:
+        layout["activity_poll"] = activity_poll
+    if activity_argv is not None:
+        layout["activity_argv"] = list(activity_argv)
     if refresh_argv is not None:
         layout["refresh_argv"] = list(refresh_argv)
     return Rendered({"Profiles": profiles}, layout, skipped)

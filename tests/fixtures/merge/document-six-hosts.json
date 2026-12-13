@@ -102,6 +102,7 @@
       "updated_at": null,
       "last_used_at": "2026-11-30T09:00:00Z",
       "container": "sandy-alpha-1111aaaa",
+      "activity": null,
       "group": [],
       "display_name": "alpha @ host-c"
     },
@@ -116,6 +117,7 @@
       "updated_at": "2026-12-03T04:00:00Z",
       "last_used_at": "2026-11-29T18:00:00Z",
       "container": "sandy-beta-2222bbbb",
+      "activity": null,
       "group": [],
       "display_name": "beta"
     },
@@ -132,6 +134,7 @@
       "updated_at": "2026-04-20T13:30:00Z",
       "last_used_at": "2026-04-20T14:45:00Z",
       "container": "sandy-zork-3dfda686",
+      "activity": null,
       "group": [],
       "display_name": "zork"
     },
@@ -148,6 +151,7 @@
       "updated_at": null,
       "last_used_at": "2026-11-30T09:00:00Z",
       "container": "sandy-alpha-1111aaaa",
+      "activity": null,
       "group": [],
       "display_name": "alpha @ host-d"
     }

@@ -21,6 +21,9 @@ from tidepool.hosts import DEFAULT_SANDY, Host
 
 DEFAULT_UNGROUPED = "misc"
 DEFAULT_TIMEOUT = 10.0
+DEFAULT_ACTIVITY_POLL = 30
+ACTIVITY_POLL_MIN = 5
+ACTIVITY_POLL_MAX = 3600
 MAX_TIMEOUT = 300.0
 ALIAS_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
 _HOST_SECTION = re.compile(r"host[ \t]+(\S+)[ \t]*")
@@ -44,6 +47,7 @@ class Config:
     groups: Tuple[GroupRule, ...] = ()
     parent_profile: Optional[str] = None
     ungrouped_group: str = DEFAULT_UNGROUPED
+    activity_poll: int = DEFAULT_ACTIVITY_POLL
 
     def host(self, alias: str) -> Optional[Host]:
         for h in self.hosts:
@@ -190,11 +194,12 @@ def parse_config(text: str, path: str) -> Config:
     group_seen = set()
     parent_profile = None
     ungrouped_group = None
+    activity_poll = DEFAULT_ACTIVITY_POLL
     for name in p.sections():
         items = p[name]
         if name == "iterm":
             for key in items:
-                if key not in ("parent_profile", "ungrouped_group"):
+                if key not in ("parent_profile", "ungrouped_group", "activity_poll"):
                     raise ConfigError(path, f"[iterm]: unknown key {key}")
             if "parent_profile" in items:
                 parent_profile = items["parent_profile"].strip()
@@ -215,6 +220,19 @@ def parse_config(text: str, path: str) -> Config:
                         f"not {value!r}",
                     )
                 ungrouped_group = value
+            if "activity_poll" in items:
+                raw = items["activity_poll"]
+                value = raw.strip()
+                ok = re.fullmatch(r"[0-9]+", value, re.ASCII) is not None
+                n = int(value) if ok else -1
+                if not ok or not (n == 0 or ACTIVITY_POLL_MIN <= n <= ACTIVITY_POLL_MAX):
+                    raise ConfigError(
+                        path,
+                        "[iterm]: activity_poll must be 0 (off) or a whole number "
+                        f"of seconds from {ACTIVITY_POLL_MIN} to "
+                        f"{ACTIVITY_POLL_MAX}, not {raw!r}",
+                    )
+                activity_poll = n
             continue
         if name == "tidepool":
             for key in items:
@@ -321,4 +339,5 @@ def parse_config(text: str, path: str) -> Config:
         groups=tuple(groups),
         parent_profile=parent_profile,
         ungrouped_group=effective,
+        activity_poll=activity_poll,
     )

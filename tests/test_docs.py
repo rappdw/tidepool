@@ -46,6 +46,7 @@ REQUIRED = (
     + ["11.G%d" % i for i in range(1, 5)]
     + ["12.W1", "12.W2"]
     + ["13.Q1", "13.Q2"]
+    + ["14.M1", "14.M2", "14.M3", "14.M4"]
 )
 
 
@@ -368,7 +369,7 @@ class MacChecksTest(unittest.TestCase):
     def test_every_check_is_complete(self):
         ids = [c[0] for c in self.checks]
         self.assertEqual(len(ids), len(set(ids)), "duplicate IDs")
-        self.assertEqual(len(ids), 53)
+        self.assertEqual(len(ids), 57)
         for cid, _, lines in self.checks:
             with self.subTest(check=cid):
                 for marker in ("**Source:**", "**Run:**", "**Expect:**"):
