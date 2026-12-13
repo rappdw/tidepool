@@ -1,0 +1,359 @@
+{
+  "schema_version": 4,
+  "host_id": "host-a",
+  "host_id_source": "hostname",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "zork-5a5a5a01",
+      "workspace_path": "/home/user/dev/zork",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "root-5a5a5a02",
+      "workspace_path": "/home/user/dev/root",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "nulled-5a5a5a03",
+      "workspace_path": "/home/user/dev/nulled",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "absent-5a5a5a04",
+      "workspace_path": "/home/user/dev/absent",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "relative-5a5a5a05",
+      "workspace_path": "/home/user/dev/relative",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "dotdot-5a5a5a06",
+      "workspace_path": "/home/user/dev/dotdot",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "dot-5a5a5a07",
+      "workspace_path": "/home/user/dev/dot",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "empty-5a5a5a08",
+      "workspace_path": "/home/user/dev/empty",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "trailing-5a5a5a09",
+      "workspace_path": "/home/user/dev/trailing",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "control-5a5a5a0a",
+      "workspace_path": "/home/user/dev/control",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "c1-5a5a5a0b",
+      "workspace_path": "/home/user/dev/c1",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "number-5a5a5a0c",
+      "workspace_path": "/home/user/dev/number",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "list-5a5a5a0d",
+      "workspace_path": "/home/user/dev/list",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "surrogate-5a5a5a0e",
+      "workspace_path": "/home/user/dev/surrogate",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "blank-5a5a5a0f",
+      "workspace_path": "/home/user/dev/blank",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "spaced-5a5a5a10",
+      "workspace_path": "/home/user/dev/my proj",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    }
+  ],
+  "running_containers": [
+    {
+      "id": "c0",
+      "name": "sandy-zork-5a5a5a01",
+      "image": "sandy-full",
+      "sandbox": "zork-5a5a5a01",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/dev/zork"
+    },
+    {
+      "id": "c1",
+      "name": "sandy-root-5a5a5a02",
+      "image": "sandy-full",
+      "sandbox": "root-5a5a5a02",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/"
+    },
+    {
+      "id": "c2",
+      "name": "sandy-nulled-5a5a5a03",
+      "image": "sandy-full",
+      "sandbox": "nulled-5a5a5a03",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": null
+    },
+    {
+      "id": "c3",
+      "name": "sandy-absent-5a5a5a04",
+      "image": "sandy-full",
+      "sandbox": "absent-5a5a5a04",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null
+    },
+    {
+      "id": "c4",
+      "name": "sandy-relative-5a5a5a05",
+      "image": "sandy-full",
+      "sandbox": "relative-5a5a5a05",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "home/sandy/dev/relative"
+    },
+    {
+      "id": "c5",
+      "name": "sandy-dotdot-5a5a5a06",
+      "image": "sandy-full",
+      "sandbox": "dotdot-5a5a5a06",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/../dev/dotdot"
+    },
+    {
+      "id": "c6",
+      "name": "sandy-dot-5a5a5a07",
+      "image": "sandy-full",
+      "sandbox": "dot-5a5a5a07",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/./dev/dot"
+    },
+    {
+      "id": "c7",
+      "name": "sandy-empty-5a5a5a08",
+      "image": "sandy-full",
+      "sandbox": "empty-5a5a5a08",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy//dev/empty"
+    },
+    {
+      "id": "c8",
+      "name": "sandy-trailing-5a5a5a09",
+      "image": "sandy-full",
+      "sandbox": "trailing-5a5a5a09",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/dev/trailing/"
+    },
+    {
+      "id": "c9",
+      "name": "sandy-control-5a5a5a0a",
+      "image": "sandy-full",
+      "sandbox": "control-5a5a5a0a",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/dev/con\u0007trol"
+    },
+    {
+      "id": "c10",
+      "name": "sandy-c1-5a5a5a0b",
+      "image": "sandy-full",
+      "sandbox": "c1-5a5a5a0b",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/dev/c1\u009b"
+    },
+    {
+      "id": "c11",
+      "name": "sandy-number-5a5a5a0c",
+      "image": "sandy-full",
+      "sandbox": "number-5a5a5a0c",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": 7
+    },
+    {
+      "id": "c12",
+      "name": "sandy-list-5a5a5a0d",
+      "image": "sandy-full",
+      "sandbox": "list-5a5a5a0d",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": [
+        "/home/sandy/dev/list"
+      ]
+    },
+    {
+      "id": "c13",
+      "name": "sandy-surrogate-5a5a5a0e",
+      "image": "sandy-full",
+      "sandbox": "surrogate-5a5a5a0e",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/dev/\ud800"
+    },
+    {
+      "id": "c14",
+      "name": "sandy-blank-5a5a5a0f",
+      "image": "sandy-full",
+      "sandbox": "blank-5a5a5a0f",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": ""
+    },
+    {
+      "id": "c15",
+      "name": "sandy-spaced-5a5a5a10",
+      "image": "sandy-full",
+      "sandbox": "spaced-5a5a5a10",
+      "daemon": true,
+      "attached_clients": 0,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": "/home/sandy/dev/my proj"
+    },
+    {
+      "id": "c16",
+      "name": "sandy-proxy-zork",
+      "image": "sandy-full",
+      "sandbox": "zork-5a5a5a01",
+      "daemon": false,
+      "attached_clients": null,
+      "started_at": "2026-12-07T10:00:00Z",
+      "updated_at": null,
+      "activity": null,
+      "container_workspace_path": 7
+    }
+  ]
+}

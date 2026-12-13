@@ -173,7 +173,8 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(list(w), [
             "host", "sandbox", "workspace_path", "workspace_exists", "agents",
             "attached_clients", "started_at", "updated_at", "last_used_at",
-            "container", "activity", "group", "display_name"])
+            "container", "activity", "container_workspace_path", "group",
+            "display_name"])
         self.assertEqual(list(w["activity"]), ["summary", "since", "sessions"])
         self.assertEqual(w["activity"]["summary"], "waiting")
         self.assertEqual(w["activity"]["since"], "2026-12-07T11:48:00Z")
@@ -220,7 +221,8 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(len(carried), 11)
         for s in carried:
             self.assertIsNone(s["activity"])
-            self.assertEqual(list(s)[-3:], ["activity", "group", "display_name"])
+            self.assertEqual(list(s)[-3:],
+                             ["container_workspace_path", "group", "display_name"])
 
     def test_check_previous_tolerates_activity(self):
         prev = doc()

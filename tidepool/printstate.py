@@ -9,6 +9,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from tidepool.containerpath import container_path_problem
+
 SUPPORTED_SCHEMA_VERSION = 4
 ACTIVITY_STATES = ("waiting", "working", "idle", "ended")
 HEAD_LIMIT = 64  # bytes of raw output kept in a not-JSON error
@@ -56,6 +58,8 @@ class Session:
     last_used_at: Optional[str]
     activity: Optional[Activity] = None
     activity_problem: Optional[str] = None  # why a present activity was not understood
+    container_workspace_path: Optional[str] = None
+    container_workspace_problem: Optional[str] = None  # why a present value was refused
 
 
 @dataclass(frozen=True)
@@ -280,6 +284,23 @@ def parse_activity(
         return None, str(e)
 
 
+def parse_container_path(
+    container: Dict[str, Any], cpath: str
+) -> Tuple[Optional[str], Optional[str]]:
+    """(value, None), (None, None) for null or absent, or (None, problem).
+    Never raises."""
+    v = container.get("container_workspace_path")
+    if v is None:
+        return None, None
+    path = f"{cpath}.container_workspace_path"
+    if not isinstance(v, str):
+        return None, f"{path}: expected a string or null, got {_describe(v)}"
+    reason = container_path_problem(v)
+    if reason is not None:
+        return None, f"{path}: {reason}"
+    return v, None
+
+
 def _object_list(doc: Dict[str, Any], key: str) -> List[Dict[str, Any]]:
     v = doc.get(key)
     if not isinstance(v, list):
@@ -437,6 +458,7 @@ def parse_print_state(raw: bytes) -> HostState:
         if not isinstance(wp, str) or wp == "":
             raise _bad(f"{spath}.workspace_path", "a non-empty string or null", wp)
         activity, activity_problem = parse_activity(c, cpath)
+        cwp, cwp_problem = parse_container_path(c, cpath)
         sessions.append(
             Session(
                 sandbox=sandbox,
@@ -450,6 +472,8 @@ def parse_print_state(raw: bytes) -> HostState:
                 last_used_at=_opt_str(sb, "last_used_at", spath),
                 activity=activity,
                 activity_problem=activity_problem,
+                container_workspace_path=cwp,
+                container_workspace_problem=cwp_problem,
             )
         )
 

@@ -74,9 +74,13 @@ Abridged example (full mode; light mode drops `image_stale` from container entri
 
 Before writing fixtures, compare this with a real `sandy --print-state light` from one of Dan's hosts (ask him for one) and with the full example in sandy's spec. This abridged copy drops many fields.
 
-## 1a. Proposed, not yet published: `activity` (rappdw/sandy#685)
+## 1a. Proposed, shape fixed for sandy 2.14.0 (not yet released): activity and container_workspace_path
 
-**Not a contract yet.** The shape is fixed for sandy 2.14.0 (not yet released; `schema_version` stays 4). tidepool reads it when it is present and shows nothing when it is not (D31); it never chooses by sandy's version. Read 2026-12-12 and 2026-12-13 from rappdw/sandy#685 and its comments. When sandy ships it, move this into section 1's field table, and the operator updates the consumer registration, rappdw/sandy#662, which says to update it "when tidepool starts reading anything new".
+**Not a contract yet.** The shape of both fields is fixed for sandy 2.14.0 (not yet released; `schema_version` stays 4). tidepool reads each when it is present and shows nothing when it is not (D31, D32); it never chooses by sandy's version. When sandy ships them, move these into section 1's field table, and the operator updates the consumer registration, rappdw/sandy#662, which says to update it "when tidepool starts reading anything new".
+
+### activity (rappdw/sandy#685)
+
+Read 2026-12-12 and 2026-12-13 from rappdw/sandy#685 and its comments.
 
 Per `running_containers[]` entry (light mode carries it as full mode does): `activity` is `null` (unknown: an agent without a hook, the feature off, no record yet) or an object with exactly `summary`, `since` and `sessions`. It is present on every entry in 2.14.0 and later; absent means an older sandy, which is unknown.
 
@@ -86,6 +90,18 @@ Per `running_containers[]` entry (light mode carries it as full mode does): `act
 - Times are exactly `YYYY-MM-DDTHH:MM:SSZ`. Sandy applies no staleness threshold.
 
 How tidepool treats it: unknown fields are ignored; a `summary` or `state` it does not know is unknown for that item only; a malformed `activity` makes that session's activity unknown with a warning on its host, and the host still succeeds. A known summary with a `null` top-level `since` is shown as the state alone.
+
+### container_workspace_path (rappdw/sandy#689)
+
+Read 2026-12-13 from `SPEC_INTROSPECTION.md` at sandy `dd72a4c` (merged to sandy's `build`).
+
+On every `running_containers[]` entry, in light and full mode, right after `activity`: a string or `null`. The string is the absolute path at which the workspace is mounted inside the container (also the container's working directory). Sandy reads it from the launch's copy of the marker, re-validates it, and never computes it from the mount rule, which "is not a contract and may change". Sandy guarantees: well-formed UTF-8, no control characters, at most 4096 bytes, no empty, `.` or `..` component, no trailing `/` (except `/` itself), and no Unicode normalisation. `null` means unknown: a container from a sandy before 2.14.0, a foreign container, a proxy sidecar, an unsafe or missing sandbox, launch directory or copy, or a marker that fails validation.
+
+The join rule: join on `sandbox` to get the host `workspace_path`. A path P maps to `workspace_path + REST` only when P is `container_workspace_path + REST` and REST is empty or starts with `/`. So `/home/sandy/dev/p` matches `/home/sandy/dev/p/x` but not `/home/sandy/dev/proj`, and when the value is `/` every absolute path matches. Every other path is left alone.
+
+Caveat, host spelling: `workspace_path` is sandy's canonical spelling (`pwd -P`; `/Users/x/...` on macOS for sandboxes written by 2.12.1 or later, while an older record may hold `/System/Volumes/Data/...`), so the mapped path can be spelled differently from what the user typed, but it names the same file. Caveat, paths outside the workspace: `/home/sandy/.claude/...`, `/tmp/...` and the like are not mapped.
+
+How tidepool treats it: detected by presence. A value that is not a string or `null`, or that breaks the guarantees above, becomes `null` with a warning on its host, and the host still succeeds. A carried session (host down) gets `null`. Only daemon sessions are read. tidepool never derives the value from the mount rule (D2, D32).
 
 ## 2. `sandy --attach --workspace PATH`
 

@@ -74,7 +74,7 @@ class MergeGroupsTest(unittest.TestCase):
         self.assertEqual(list(d), ["schema_version", "generated_at", "hosts",
                                    "sessions", "groups"])
         self.assertEqual(d["schema_version"], 1)
-        self.assertEqual(list(d["sessions"][0])[-4:], ["container", "activity", "group", "display_name"])
+        self.assertEqual(list(d["sessions"][0])[-4:], ["activity", "container_workspace_path", "group", "display_name"])
 
     def test_groups_list_in_tree_order(self):
         d = build(groups=[GroupRule(("b", "x")), GroupRule(("a",)), GroupRule(("b",))])
