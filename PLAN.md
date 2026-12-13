@@ -21,6 +21,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 13 | Open the window first, refresh after | 12 | done |
 | 14 | Agent activity on tabs | 13 | done |
 | 15 | Cmd-click maps container paths to the host | 14 | done |
+| 16 | Remote documents open as read-only copies | 15 | todo |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
@@ -383,3 +384,30 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - `tidepool open --print`, local and remote host: a path equal to the container path, one under it (with and without `:LINE:COLUMN`), a sibling with the same prefix (`/home/sandy/dev/p` vs `/home/sandy/dev/proj/x`), a path outside it, a relative path, and the `/` case each give the expected command; without `--container-path` every existing test result is unchanged.
 - The existing tests pass unchanged except where this brief names a change.
 - **Mac check** (after sandy 2.14.0 is on the host): in a remote session's tab, Cmd-click an absolute path the agent printed (`/home/sandy/...`); VS Code opens that file on the host, not an empty one. A relative path still works.
+
+## Step 16: Remote documents open as read-only copies
+
+**Goal.** Cmd-clicking a document in a **remote** session's tab (a Word, PowerPoint, Excel, PDF, HTML or other file in `DOCUMENT_EXTENSIONS`) opens it in the Mac's default app for its type, as a click on a local document already does (D33, tidepool#42). Today it goes to VS Code Remote, which cannot display it.
+
+**Decided (operator, 2026-12-13): view only.** `tidepool open` copies the file from the host to the Mac and opens the copy. The copy is made read-only so the app warns before an edit that would not reach the host. Nothing is synced back.
+
+**Build.**
+- **Where:** `tidepool open`, after the existing clean-up, the container-path mapping (step 15) and `resolve`, for a non-local host and a target that `is_document`. Local hosts and non-documents behave exactly as today.
+- **Copy:** over the host's SSH alias with the user's own SSH config, run the way tidepool already runs SSH (`ssh` found on PATH, as gather does), with a time limit and without a terminal or a password prompt (`BatchMode`). The planner picks the transfer (for example `ssh ALIAS cat -- PATH` into the file, or `scp`) and records why. The remote path is clicked text, so it is quoted for the remote shell with no way to run anything but the copy. Only a regular file is copied; a missing file, a directory or a copy failure is an error.
+- **Size limit:** a new `[open] max_document_mb` key (or a name the planner proposes in that spirit), integer, default chosen by the planner (around 100), validated; a file over it is refused with a clear message, checked before copying where the host can say, and enforced during the copy regardless.
+- **Destination:** under a per-user temporary directory on the Mac (`$TMPDIR` or the platform default), for example `tidepool-open/<host>/<hash of the path>/<basename>`, so the copy keeps its name and extension and same-named files from different paths do not collide. Written to a temporary name and renamed into place when complete, so a failed copy never leaves a partial file that looks whole. Reopening the same path replaces the previous copy. Copies older than a day (or as the planner proposes) are removed on later opens, best effort.
+- **Read-only:** mode `0444` on the copy before it is opened.
+- **Open:** `/usr/bin/open COPY`, as for a local document.
+- **Errors:** every failure (no `ssh`, unreachable host, missing file, too large, timeout, write failure) exits non-zero with a clear message and raises the existing failure notification; nothing is opened.
+- **`--print`:** shows the copy and open commands (and the destination) without running or writing anything.
+- **Docs.** README ("Open files in VS Code": remote documents now open as read-only copies; where the copies live; the size key), DESIGN 3.7 and the config section, MAC-CHECKS.
+
+**Acceptance.**
+- With a fake `ssh` on a test-local PATH: a remote `.docx` (relative path, absolute host path, and a container path mapped by step 15) is copied to the expected destination, made `0444`, and opened with `/usr/bin/open`; the fake `ssh` received the expected argv, including the quoted remote path, for paths with spaces, quotes and shell metacharacters.
+- Local documents, remote non-documents and URLs give exactly today's commands.
+- Missing file, directory, non-zero `ssh`, a timeout, a file over the limit, and an unwritable destination each exit non-zero, open nothing, leave no file at the final destination, and raise the notification.
+- Reopening replaces the copy; an old copy is cleaned up; a fresh one is not.
+- `--print` writes nothing and runs nothing.
+- The new config key: default, valid values, invalid values rejected with a clear message.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac check:** in a remote session's tab, Cmd-click a `.docx` the agent produced; Word opens it, and an attempt to save warns that it is read-only (or asks for a new name). A `.pdf` opens in Preview.
