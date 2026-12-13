@@ -33,6 +33,18 @@ CLOSED_LINE = "tidepool: closed %d tab(s) for sessions that have ended"
 FRONT_FAIL = "tidepool: could not bring up the window: %s"
 _window = {"lock": None, "loop": None}
 _quicks = set()             # running quick-phase-only tasks of skipped presses
+ACTIVITY_STATES = ("waiting", "working", "idle", "ended")   # as printstate's
+ACTIVITY_SEP = " \u00b7 "     # as tidepool.iterm.ACTIVITY_SEPARATOR
+POLL_FIRST_DELAY = 30.0     # seconds after the script starts before the loop looks
+POLL_RECHECK = 30.0         # longest single sleep of the loop
+POLL_MIN_GAP = 1.0          # shortest sleep between two polls
+POLL_TIMEOUT = 330.0        # seconds before the poll's child is killed
+POLL_ON = "tidepool: activity: polling every %d seconds while the tidepool window is open"
+POLL_OFF = "tidepool: activity: polling is off ([iterm] activity_poll = 0)"
+POLL_SET = "tidepool: activity: updated %d tab title(s)"
+POLL_FAIL = "tidepool: activity poll failed: %s"
+_poll = {"task": None, "running": False, "shown": {}, "guids": {},
+         "failure": None, "announced": None}
 
 
 class LayoutError(Exception):
@@ -112,6 +124,17 @@ def load_layout(path):
         isinstance(layout["path"], str) and layout["path"] != ""
     ):
         raise LayoutError("%s: path is not a non-empty string" % path)
+    if "activity_poll" in layout:
+        n = layout["activity_poll"]
+        if not (_is_int(n) and (n == 0 or 5 <= n <= 3600)):
+            raise LayoutError("%s: activity_poll is not 0 or 5 to 3600" % path)
+    aargv = layout.get("activity_argv")
+    if "activity_argv" in layout and not (
+        isinstance(aargv, list)
+        and aargv
+        and all(isinstance(a, str) and a != "" for a in aargv)
+    ):
+        raise LayoutError("%s: activity_argv is not a list of strings" % path)
     for t in tabs:
         ok = (
             isinstance(t, dict)
@@ -119,6 +142,10 @@ def load_layout(path):
             and t["guid"].startswith(prefix)
             and isinstance(t.get("profile"), str)
             and (t.get("group") is None or t.get("group") in names)
+            and (
+                "title" not in t
+                or (isinstance(t["title"], str) and t["title"] != "")
+            )
         )
         if not ok:
             raise LayoutError("%s: a tab is malformed" % path)
@@ -732,6 +759,284 @@ async def daemon(connection):
     if new_ok:
         say("tidepool: bind a key to the script function tidepool_new() to "
             "start a session")
+    start_polling(connection)
+
+
+def activity_states(text):
+    """{(host, sandbox): summary or None} from `tidepool list --json` output."""
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        raise ValueError("tidepool list did not print JSON")
+    if not isinstance(doc, dict):
+        raise ValueError("tidepool list did not print a JSON object")
+    v = doc.get("schema_version")
+    if not _is_int(v) or v != 1:
+        raise ValueError("tidepool list printed schema_version %r; expected 1" % (v,))
+    sessions = doc.get("sessions")
+    if not isinstance(sessions, list):
+        raise ValueError("tidepool list printed no sessions list")
+    out = {}
+    for e in sessions:
+        if not isinstance(e, dict):
+            continue
+        host, sandbox = e.get("host"), e.get("sandbox")
+        if not isinstance(host, str) or not isinstance(sandbox, str):
+            continue
+        a = e.get("activity")
+        summary = a.get("summary") if isinstance(a, dict) else None
+        if not (isinstance(summary, str) and summary in ACTIVITY_STATES):
+            summary = None
+        out[(host, sandbox)] = summary
+    return out
+
+
+def compose_title(base, summary):
+    """base + ACTIVITY_SEP + summary when summary is a known state, else base."""
+    if isinstance(summary, str) and summary in ACTIVITY_STATES:
+        return base + ACTIVITY_SEP + summary
+    return base
+
+
+def plan_titles(layout, states, tabs, shown):
+    """[(tab_id, title, base)] to set, in the order of `tabs`."""
+    by_guid = {}
+    for t in layout["tabs"]:
+        if isinstance(t.get("title"), str):
+            by_guid[t["guid"]] = t
+    plan = []
+    for tab_id, guid in tabs:
+        t = by_guid.get(guid)
+        if t is not None:
+            base = t["title"]
+            title = compose_title(base, states.get((t.get("host"), t.get("sandbox"))))
+        elif tab_id in shown:
+            base = shown[tab_id][1]
+            title = base
+        else:
+            continue
+        if shown.get(tab_id, (None,))[0] != title:
+            plan.append((tab_id, title, base))
+    return plan
+
+
+def poll_decision(interval, last_start, now):
+    """(due, delay) for the poll loop."""
+    if not interval:
+        return False, POLL_RECHECK
+    if last_start is None:
+        return True, 0
+    if now - last_start >= interval:
+        return True, 0
+    return False, min(last_start + interval - now, POLL_RECHECK)
+
+
+async def scan_tabs(app, prefix):
+    """[(window, tab, guid)] for every tidepool tab in every terminal window."""
+    found = []
+    open_ids = set()
+    for window in list(app.terminal_windows):
+        for tab in window.tabs:
+            decided = None
+            for session in tab.sessions:
+                sid = session.session_id
+                open_ids.add(sid)
+                if decided is not None:
+                    continue
+                if sid not in _poll["guids"]:
+                    try:
+                        profile = await session.async_get_profile()
+                    except Exception:
+                        continue
+                    _poll["guids"][sid] = profile.original_guid or profile.guid
+                guid = _poll["guids"][sid]
+                if isinstance(guid, str) and guid.startswith(prefix):
+                    decided = guid
+            if decided is not None:
+                found.append((window, tab, decided))
+    for sid in list(_poll["guids"]):
+        if sid not in open_ids:
+            del _poll["guids"][sid]
+    return found
+
+
+def _refresh_running():
+    t = _refresh["task"]
+    return t is not None and not t.done()
+
+
+def _fail_poll(result, message):
+    result["error"] = message
+    if message != _poll["failure"]:
+        say(POLL_FAIL % message)
+    _poll["failure"] = message
+
+
+async def poll_once(connection, home=None):
+    """One poll. Never raises."""
+    result = {"skipped": None, "set": [], "error": None}
+    if _poll["running"]:
+        result["skipped"] = "busy"
+        return result
+    _poll["running"] = True
+    try:
+        if home is None:
+            home = os.path.expanduser("~")
+        path = default_layout_path(home)
+        try:
+            layout = load_layout(path)
+        except LayoutError:
+            result["skipped"] = "no-layout"
+            return result
+        if not layout.get("activity_poll") or "activity_argv" not in layout:
+            result["skipped"] = "off"
+            return result
+        if _refresh_running():
+            result["skipped"] = "refresh"
+            return result
+        app = await iterm2.async_get_app(connection)
+        tabs = await scan_tabs(app, layout["guid_prefix"])
+        if not tabs:
+            result["skipped"] = "no-window"
+            return result
+        argv = layout["activity_argv"]
+        failure = None
+        out = b""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=home,
+                env=child_env(os.environ, layout.get("path"))
+            )
+        except OSError as e:
+            proc = None
+            failure = "cannot run %s: %s" % (argv[0], e.strerror or e)
+        if proc is not None:
+            try:
+                out, err = await asyncio.wait_for(proc.communicate(), POLL_TIMEOUT)
+            except asyncio.TimeoutError:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
+                failure = "tidepool list did not finish within %g seconds" % POLL_TIMEOUT
+            else:
+                if proc.returncode not in (0, 1):
+                    failure = "tidepool list exited with status %d" % proc.returncode
+                    lines = err.decode("utf-8", errors="replace").splitlines()
+                    if lines:
+                        failure += ": " + lines[-1]
+        if _refresh_running():
+            result["skipped"] = "refresh"
+            return result
+        states = {}
+        if failure is None:
+            try:
+                states = activity_states(out.decode("utf-8", errors="replace"))
+            except ValueError as e:
+                failure = str(e)
+        try:
+            layout = load_layout(path)
+        except LayoutError:
+            result["skipped"] = "no-layout"
+            return result
+        async with window_lock():
+            if _refresh_running():
+                result["skipped"] = "refresh"
+                return result
+            tabs = await scan_tabs(app, layout["guid_prefix"])
+            plan = plan_titles(
+                layout, states, [(tab.tab_id, guid) for _, tab, guid in tabs],
+                _poll["shown"],
+            )
+            by_id = dict((tab.tab_id, tab) for _, tab, _ in tabs)
+            for tab_id, title, base in plan:
+                try:
+                    await by_id[tab_id].async_set_title(title)
+                except Exception:
+                    continue
+                _poll["shown"][tab_id] = (title, base)
+                result["set"].append((tab_id, title))
+            for tab_id in list(_poll["shown"]):
+                if tab_id not in by_id:
+                    del _poll["shown"][tab_id]
+        if result["set"]:
+            say(POLL_SET % len(result["set"]))
+        if failure is not None:
+            _fail_poll(result, failure)
+        else:
+            _poll["failure"] = None
+        return result
+    except Exception as e:
+        _fail_poll(result, repr(e))
+        return result
+    finally:
+        _poll["running"] = False
+
+
+def _interval(home):
+    try:
+        layout = load_layout(default_layout_path(home))
+    except LayoutError:
+        return None
+    if "activity_argv" not in layout:
+        return None
+    return layout.get("activity_poll")
+
+
+def _announce(interval):
+    if interval != _poll["announced"]:
+        if interval:
+            say(POLL_ON % interval)
+        elif interval == 0:
+            say(POLL_OFF)
+    _poll["announced"] = interval
+
+
+async def poll_loop(connection, home=None, sleep=None, clock=None, rounds=None):
+    """Runs until cancelled; `rounds` (tests only) stops after that many wake-ups."""
+    if home is None:
+        home = os.path.expanduser("~")
+    if sleep is None:
+        sleep = asyncio.sleep
+    if clock is None:
+        clock = asyncio.get_event_loop().time
+    await sleep(POLL_FIRST_DELAY)
+    last_start = None
+    n = 0
+    while rounds is None or n < rounds:
+        n += 1
+        delay = POLL_RECHECK
+        try:
+            interval = _interval(home)
+            _announce(interval)
+            due, delay = poll_decision(interval, last_start, clock())
+            if due:
+                last_start = clock()
+                await poll_once(connection, home)
+                due, delay = poll_decision(interval, last_start, clock())
+                if due:
+                    delay = POLL_MIN_GAP
+        except Exception as e:
+            message = repr(e)
+            if message != _poll["failure"]:
+                say(POLL_FAIL % message)
+            _poll["failure"] = message
+            delay = POLL_RECHECK
+        await sleep(delay)
+
+
+def start_polling(connection, home=None):
+    """Starts poll_loop once; a second call while it runs does nothing."""
+    task = _poll["task"]
+    if task is not None and not task.done():
+        return "running"
+    _poll["task"] = asyncio.ensure_future(poll_loop(connection, home))
+    return "started"
 
 
 if __name__ == "__main__":

@@ -1,0 +1,348 @@
+{
+  "schema_version": 4,
+  "host_id": "host-a",
+  "host_id_source": "env",
+  "docker_reachable": true,
+  "sandboxes": [
+    {
+      "name": "waiter-aaaaaaaa",
+      "workspace_path": "/home/user/dev/waiter",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "worker-bbbbbbbb",
+      "workspace_path": "/home/user/dev/worker",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "idler-cccccccc",
+      "workspace_path": "/home/user/dev/idler",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "ender-dddddddd",
+      "workspace_path": "/home/user/dev/ender",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "nulled-eeeeeeee",
+      "workspace_path": "/home/user/dev/nulled",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "absent-ffffffff",
+      "workspace_path": "/home/user/dev/absent",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "empty-00000000",
+      "workspace_path": "/home/user/dev/empty",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "odd-11111111",
+      "workspace_path": "/home/user/dev/odd",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "broken-22222222",
+      "workspace_path": "/home/user/dev/broken",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "badsub-33333333",
+      "workspace_path": "/home/user/dev/badsub",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "badtime-44444444",
+      "workspace_path": "/home/user/dev/badtime",
+      "workspace_exists": true,
+      "last_used_at": "2026-12-07T11:00:00Z",
+      "agents": [
+        "claude"
+      ]
+    },
+    {
+      "name": "plain-99999999",
+      "workspace_path": "/home/user/dev/plain",
+      "workspace_exists": true,
+      "last_used_at": null,
+      "agents": [
+        "claude"
+      ]
+    }
+  ],
+  "running_containers": [
+    {
+      "id": "c0",
+      "name": "sandy-waiter-aaaaaaaa",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "waiter-aaaaaaaa",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "waiting",
+        "since": "2026-12-07T11:48:00Z",
+        "sessions": [
+          {
+            "agent": "claude",
+            "session_id": "c-001",
+            "session_name": null,
+            "state": "waiting",
+            "since": "2026-12-07T11:48:00Z",
+            "last_event_ts": "2026-12-07T11:59:00Z",
+            "subagents_active": 0,
+            "detail": "permission_prompt",
+            "future": 1
+          },
+          {
+            "agent": "codex",
+            "session_id": "x-002",
+            "session_name": "review",
+            "state": "working",
+            "since": "2026-12-07T11:50:00Z",
+            "last_event_ts": "2026-12-07T11:59:00Z",
+            "subagents_active": 2,
+            "detail": null
+          }
+        ],
+        "extra": true
+      }
+    },
+    {
+      "id": "c1",
+      "name": "sandy-worker-bbbbbbbb",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "worker-bbbbbbbb",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "working",
+        "since": "2026-12-07T11:57:00Z",
+        "sessions": [
+          {
+            "agent": "claude",
+            "session_id": "c-003",
+            "session_name": null,
+            "state": "working",
+            "since": "2026-12-07T11:57:00Z",
+            "last_event_ts": "2026-12-07T11:59:00Z",
+            "subagents_active": 1,
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "c2",
+      "name": "sandy-idler-cccccccc",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "idler-cccccccc",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "idle",
+        "since": "2026-12-07T10:00:00Z",
+        "sessions": []
+      }
+    },
+    {
+      "id": "c3",
+      "name": "sandy-ender-dddddddd",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "ender-dddddddd",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "ended",
+        "since": "2026-12-05T11:00:00Z",
+        "sessions": [
+          {
+            "agent": "claude",
+            "session_id": "c-004",
+            "session_name": null,
+            "state": "ended",
+            "since": "2026-12-05T11:00:00Z",
+            "last_event_ts": "2026-12-05T11:00:00Z",
+            "subagents_active": 0,
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "c4",
+      "name": "sandy-nulled-eeeeeeee",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "nulled-eeeeeeee",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": null
+    },
+    {
+      "id": "c5",
+      "name": "sandy-absent-ffffffff",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "absent-ffffffff",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null
+    },
+    {
+      "id": "c6",
+      "name": "sandy-empty-00000000",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "empty-00000000",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": null,
+        "since": null,
+        "sessions": []
+      }
+    },
+    {
+      "id": "c7",
+      "name": "sandy-odd-11111111",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "odd-11111111",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "thinking",
+        "since": "2026-12-07T11:00:00Z",
+        "sessions": [
+          {
+            "agent": "claude",
+            "session_id": "c-005",
+            "session_name": null,
+            "state": "pondering",
+            "since": "2026-12-07T11:00:00Z",
+            "last_event_ts": "2026-12-07T11:59:00Z",
+            "subagents_active": 0,
+            "detail": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "c8",
+      "name": "sandy-broken-22222222",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "broken-22222222",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": "busy"
+    },
+    {
+      "id": "c9",
+      "name": "sandy-badsub-33333333",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "badsub-33333333",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "working",
+        "since": "2026-12-07T11:00:00Z",
+        "sessions": [
+          {
+            "agent": "claude",
+            "session_id": "c-006",
+            "state": "working",
+            "subagents_active": -1
+          }
+        ]
+      }
+    },
+    {
+      "id": "c10",
+      "name": "sandy-badtime-44444444",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "badtime-44444444",
+      "daemon": true,
+      "attached_clients": 0,
+      "updated_at": null,
+      "activity": {
+        "summary": "waiting",
+        "since": "yesterday",
+        "sessions": null
+      }
+    },
+    {
+      "id": "n1",
+      "name": "sandy-plain-99999999",
+      "image": "sandy-full",
+      "started_at": "2026-12-07T09:00:00Z",
+      "sandbox": "plain-99999999",
+      "daemon": false,
+      "attached_clients": null,
+      "updated_at": null,
+      "activity": {
+        "summary": "waiting",
+        "since": "2026-12-07T11:00:00Z",
+        "sessions": []
+      }
+    }
+  ]
+}

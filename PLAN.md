@@ -19,7 +19,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 11 | Group assistant and the misc tab group | 10 | done |
 | 12 | Workspace picker for `tidepool start` | 11 | done |
 | 13 | Open the window first, refresh after | 12 | done |
-| 14 | Agent activity on tabs | 13 | todo |
+| 14 | Agent activity on tabs | 13 | done |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
@@ -344,7 +344,7 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - **Parse** (step 01's parser): `activity` read strictly. An unknown `summary` or per-session `state` value is treated as unknown (`null`) for that item, never an error for the host; a malformed `activity` object makes that session's activity unknown and the host still succeeds. Unknown fields ignored. Times normalised to UTC (D15).
 - **Contracts doc:** `docs/SANDY-CONTRACTS.md` gains the field in a clearly marked "proposed, not yet published (rappdw/sandy#685)" section, to be moved into the contract table when sandy ships it.
 - **Document** (DESIGN 3.1): each session entry carries `activity` as `null` or `{"summary", "since", "sessions"}` (sessions as parsed). Additive; the tidepool document's `schema_version` stays 1 unless DESIGN says otherwise.
-- **`tidepool list`:** an `ACTIVITY` column: the summary and how long (`waiting 12m`, `working 3m`, `idle 2h`), blank when unknown. `--json` carries the field.
+- **`tidepool list`:** an `ACTIVITY` column: the summary and when it began, in local time (`waiting since 13:02`; D15, operator answer 2026-12-12), blank when unknown. `--json` carries the field.
 - **Profiles and tabs** (`tidepool iterm`): the profile name and tab title get the suffix ` · STATE` for a known summary, nothing when unknown, after any existing ` (attached)` handling as DESIGN 3.5 orders it. Profile GUIDs do not change with the state.
 - **Polling** in the iTerm2 script, only while the tidepool window exists:
   - every `activity_poll` seconds (new `[iterm]` key, integer, default 30, `0` turns polling off; minimum and validation as the planner decides), run a command that gathers every configured host in light mode and prints, per session (host plus sandbox), its summary;

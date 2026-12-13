@@ -76,6 +76,12 @@ match = sandy tidepool
   [iterm]
   parent_profile = My Dark Profile
   ```
+- `activity_poll`, in `[iterm]`: how often, in seconds, the iTerm2 script refreshes the agent state shown on tab titles (see "Agent activity on tabs"). `0` turns it off; otherwise 5 to 3600. Default 30:
+
+  ```ini
+  [iterm]
+  activity_poll = 60
+  ```
 - `ungrouped_group`, in `[iterm]`: the name of the iTerm2 tab group that holds sessions in no group (default `misc`; see "Open sessions in iTerm2"). It is a group name like those below. A `[group]` with the same path is an error:
 
   ```ini
@@ -128,6 +134,15 @@ sandy-ui-5e6f7a8b        host-a  ~/dev/sandy-ui  claude        0        2026-12-
 scratch-9a8b7c6d         host-b  ~/scratch       unknown       0        2026-12-08 11:45
 
 ! a client is attached: opening that session from tidepool will displace it (the last attach wins)
+```
+
+**Agent activity.** When sandy reports what a session's agents are doing (it does so from a release that publishes the `activity` field; before that nothing changes), `list` gains an `ACTIVITY` column, last: the state and when it began, in your Mac's local time, with the date added when that is not today. It is blank for a session whose state is unknown, and the column is left out when no session has one. There are no durations: the text does not refresh while it is shown, so it holds a time, not "12 minutes ago". The states are `waiting` (for you), `working`, `idle` and `ended`.
+
+```text
+NAME     HOST    WORKSPACE      AGENTS  CLIENTS  STARTED           ACTIVITY
+project  host-a  ~/dev/project  claude  0        2026-12-08 09:30  waiting since 13:02
+scratch  host-b  ~/scratch      claude  0        2026-12-07 16:00  idle since 08:40
+other    host-b  ~/dev/other    codex   0        2026-12-08 11:45
 ```
 
 For the merged JSON document instead of the table (it carries the full `workspace_path` of every session):
@@ -215,6 +230,10 @@ Press the key. It opens one window with a tab for each session, in tab groups. S
 Options: `--config PATH`, `--display-name {workspace,slug}`, `--profiles-dir DIR`, `--state-dir DIR` (the defaults are the folders above) and `--tidepool-command CMD` (how a profile runs tidepool; default: the `tidepool` on `PATH`, else this checkout run with the current Python). Exit status is as for `list`: 0, or 1 when a host did not answer (the files are still written), 2 on a configuration or write error.
 
 The profile name is the session's name from `list` (so it follows `display_name`), with ` (attached)` when a client is attached. The tab title is the host and that name, such as `host-a:project` (without the ` @ HOST` a name gets when it is on more than one host). It is set when the tab opens, and the shell and tmux cannot replace it; a tab opened before this version keeps its old title until you close it and open it again. You can still rename a tab by hand (Edit Tab Title).
+
+### Agent activity on tabs
+
+When sandy reports it, a session whose agent state is known gets ` · STATE` after its name in the profile and in its tab title: `host-a:project · waiting`, then `· working`, `· idle` or `· ended`. Nothing is added when the state is unknown. The profile names change when you refresh; the tab titles are kept current by the iTerm2 script, which every `activity_poll` seconds (30 by default) runs `tidepool list --json` and updates the title of each tidepool tab whose state changed. It only runs while the tidepool window is open, never while a refresh runs, and never opens, closes, moves or regroups a tab or rewrites a profile. A host that does not answer makes its sessions' state unknown, and their suffix is removed. The script's console (Scripts > Manage > Console) says when polling starts and how many titles it updated. Set `activity_poll = 0` to turn it off. After updating tidepool, restart iTerm2 so it loads the new script, and run `tidepool iterm` again.
 
 ### What a refresh does
 

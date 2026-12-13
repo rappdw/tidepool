@@ -90,6 +90,7 @@ class FakeTab:
         self.sessions = [session]
         self.tab_group = None
         self.window = None
+        self.title = None
         session.tab = self
 
     @property
@@ -101,6 +102,12 @@ class FakeTab:
             raise RPCException("NOT_FOUND")
         self.world.calls.append(("close_tab", self.tab_id, force))
         self.window.tabs.remove(self)
+
+    async def async_set_title(self, title):
+        if self.world.set_title_error is not None:
+            raise self.world.set_title_error
+        self.world.calls.append(("set_title", self.tab_id, title))
+        self.title = title
 
     async def async_add_to_tab_group(self, group):
         self.world.calls.append(("add_to_tab_group", self.tab_id, group.group_id))
@@ -191,6 +198,7 @@ class World:
         self.command_output = None
         self.processes = []
         self.activate_error = None
+        self.set_title_error = None   # an exception for Tab.async_set_title to raise
         self.create_delay = 0   # seconds Window.async_create yields for (opt-in)
 
     def resolve_profile(self, kw):

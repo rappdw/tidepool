@@ -242,6 +242,22 @@ tidepool list --display-name slug
 
 **Expect:** Replace `BASENAME` with the last path part of a running workspace. The first listing shows a `[trial]` heading above that session and `[no group]` above the rest. The second shows sandbox slugs in NAME.
 
+### L4. The activity column
+
+**Source:** 14.M4
+
+**Run:** (after sandy publishes `activity`; before that, run it and expect no column)
+
+```sh
+ssh HOST '~/.local/bin/sandy --print-state light' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps([[c.get("sandbox"), c.get("activity")] for c in d["running_containers"] or []], indent=1))'
+tidepool list
+tidepool list --json | python3 -c 'import json,sys; print([(s["host"], s["sandbox"], s["activity"]) for s in json.load(sys.stdin)["sessions"]])'
+```
+
+**Expect:** Sandy's `activity` has the shape in `docs/SANDY-CONTRACTS.md` 1a (compare with `tests/fixtures/print-state/light-activity.json`). `tidepool list` ends each row with the state and when it began, in your Mac's local time: `waiting since 13:02`, `working since 12:55`, with the date added when that is not today (`idle since 2026-12-10 09:14`), and blank where sandy has none. The JSON has the same summaries, with times ending `Z`. Before sandy publishes: no `ACTIVITY` column, and every `activity` is `None`.
+
+**If not:** Keep sandy's output (with names replaced) for a new fixture, and the `tidepool list` output.
+
 ## tidepool attach
 
 ### A1. Detach
@@ -571,6 +587,51 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 **If not:** Record what came to the front, and the console.
 
+### T19. Polling, before sandy publishes
+
+**Source:** 14.M1
+
+**Run:**
+
+1. Install this version and restart iTerm2.
+2. Run `tidepool iterm` in a terminal.
+3. Press the refresh key.
+4. Wait one minute and read Scripts > Manage > Console.
+
+**Expect:** Within about 30 s of iTerm2 starting the script, once a layout exists, the console says `tidepool: activity: polling every 30 seconds while the tidepool window is open`. Tab titles are `HOST:NAME` with no suffix. There is no `activity poll failed` line and no alert. Tabs are not reordered, opened or closed by the poll.
+
+**If not:** Record the console lines.
+
+### T20. Waiting and working on a tab
+
+**Source:** 14.M2
+
+**Run:** (after sandy publishes `activity`)
+
+1. Press the refresh key.
+2. In a session's tab, press Enter to attach and ask the agent for something that needs a permission prompt.
+3. Watch that tab's title and another tab's.
+4. Answer the prompt.
+5. Let the agent finish.
+
+**Expect:** Within 30 seconds of the prompt appearing the tab's title is `HOST:NAME · waiting`; within 30 seconds of answering it is `· working`, then `· idle` after the turn ends. Other tabs' titles change only when their own state does. The console shows `tidepool: activity: updated N tab title(s)`. The Profiles menu names change only after the refresh key.
+
+**If not:** Record the titles, the times, and `tidepool list` output at that moment.
+
+### T21. Polling off, and a host that stops answering
+
+**Source:** 14.M3
+
+**Run:**
+
+1. On a copy of the config (`TIDEPOOL_CONFIG=COPY`), add `activity_poll = 0` under `[iterm]`; run `TIDEPOOL_CONFIG=COPY tidepool iterm`; wait 30 s.
+2. Set it back to `30` and run `tidepool iterm` again.
+3. With a session on a remote host showing a state, disconnect that host from the network (or stop its sshd) and wait one interval plus the host timeout.
+
+**Expect:** (1) `tidepool: activity: polling is off ([iterm] activity_poll = 0)` and no further title changes. (2) `polling every 30 seconds ...` again. (3) That host's tabs lose their ` · STATE` suffix; the other hosts' keep theirs.
+
+**If not:** Record the console and the titles.
+
 ## File windows
 
 ### F1. Open a file from a session in VS Code
@@ -838,6 +899,7 @@ At the first question of the last command press Ctrl-D.
 | L1 | |
 | L2 | |
 | L3 | |
+| L4 | |
 | A1 | |
 | A2 | |
 | A3 | |
@@ -863,6 +925,9 @@ At the first question of the last command press Ctrl-D.
 | T16 | |
 | T17 | |
 | T18 | |
+| T19 | |
+| T20 | |
+| T21 | |
 | F1 | |
 | S1 | |
 | S2 | |

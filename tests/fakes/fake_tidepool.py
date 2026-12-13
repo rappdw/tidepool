@@ -6,7 +6,8 @@ FAKE_TIDEPOOL_WAIT_FOR, FAKE_TIDEPOOL_WAIT_ONLY (wait only when the first
 argument is this), FAKE_TIDEPOOL_STDERR, FAKE_TIDEPOOL_SIGNAL,
 FAKE_TIDEPOOL_EXIT. It writes no layout unless FAKE_TIDEPOOL_WRITE_LAYOUT (a source
 file) and FAKE_TIDEPOOL_LAYOUT_TO (a destination) are both set: after the wait it
-copies the source onto the destination atomically. Not a test module.
+copies the source onto the destination atomically. FAKE_TIDEPOOL_STDOUT_FILE (opt-in):
+after the wait, copies that file to stdout. Not a test module.
 """
 
 import json
@@ -41,6 +42,11 @@ if src and dest:
     with open(dest + ".tmp", "wb") as f:
         f.write(data)
     os.replace(dest + ".tmp", dest)
+out_file = os.environ.get("FAKE_TIDEPOOL_STDOUT_FILE")
+if out_file:
+    with open(out_file, "rb") as f:
+        sys.stdout.buffer.write(f.read())
+    sys.stdout.buffer.flush()
 text = os.environ.get("FAKE_TIDEPOOL_STDERR")
 if text:
     sys.stderr.write(text)

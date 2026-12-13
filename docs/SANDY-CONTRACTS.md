@@ -74,6 +74,19 @@ Abridged example (full mode; light mode drops `image_stale` from container entri
 
 Before writing fixtures, compare this with a real `sandy --print-state light` from one of Dan's hosts (ask him for one) and with the full example in sandy's spec. This abridged copy drops many fields.
 
+## 1a. Proposed, not yet published: `activity` (rappdw/sandy#685)
+
+**Not a contract yet.** The shape is fixed for sandy 2.14.0 (not yet released; `schema_version` stays 4). tidepool reads it when it is present and shows nothing when it is not (D31); it never chooses by sandy's version. Read 2026-12-12 and 2026-12-13 from rappdw/sandy#685 and its comments. When sandy ships it, move this into section 1's field table, and the operator updates the consumer registration, rappdw/sandy#662, which says to update it "when tidepool starts reading anything new".
+
+Per `running_containers[]` entry (light mode carries it as full mode does): `activity` is `null` (unknown: an agent without a hook, the feature off, no record yet) or an object with exactly `summary`, `since` and `sessions`. It is present on every entry in 2.14.0 and later; absent means an older sandy, which is unknown.
+
+- `summary`: the most urgent state among `sessions` (`waiting` > `working` > `idle` > `ended`); `null` when `sessions` is `[]`.
+- `since`: the earliest `since` among the sessions in the summary's state; `null` when `summary` is `null`, or when all of those sessions' `since` are `null`.
+- `sessions[]`, sorted by `agent` then `session_id`, only the container's current run, `[]` allowed: `agent` (`claude` or `codex`), `session_id` (`^[A-Za-z0-9._-]{1,128}$`), `session_name` (`null`, or `^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`), `state` (`working`, `waiting`, `idle` or `ended`), `since` (UTC or `null`), `last_event_ts` (UTC or `null`), `subagents_active` (integer 0 to 256, or `null`), `detail` (`permission_prompt`, `idle_prompt` or `null`).
+- Times are exactly `YYYY-MM-DDTHH:MM:SSZ`. Sandy applies no staleness threshold.
+
+How tidepool treats it: unknown fields are ignored; a `summary` or `state` it does not know is unknown for that item only; a malformed `activity` makes that session's activity unknown with a warning on its host, and the host still succeeds. A known summary with a `null` top-level `since` is shown as the state alone.
+
 ## 2. `sandy --attach --workspace PATH`
 
 Attaches an interactive client to a running daemon session. It needs a TTY, so use `ssh -t`.

@@ -20,7 +20,13 @@ from tidepool.config import ConfigError, config_path, load_config, read_config
 from tidepool.gather import gather
 from tidepool.confedit import EARLIER, GLOB, place_in_group, placement_message, plan_placement
 from tidepool.groups import normalise_path, parse_group_path
-from tidepool.iterm import dumps_json, refresh_argv, render_iterm, start_argv
+from tidepool.iterm import (
+    activity_argv,
+    dumps_json,
+    refresh_argv,
+    render_iterm,
+    start_argv,
+)
 from tidepool.iterm_files import (
     DOCUMENT_FILE,
     LAYOUT_FILE,
@@ -467,6 +473,8 @@ def _iterm(args: argparse.Namespace) -> int:
             parent_profile=config.parent_profile,
             start_argv=start_argv(command, cmd_config),
             ungrouped_group=config.ungrouped_group,
+            activity_poll=config.activity_poll,
+            activity_argv=activity_argv(command, cmd_config),
         )
         layout_path = os.path.join(state_dir, LAYOUT_FILE)
         profiles_path = os.path.join(profiles_dir, PROFILES_FILE)

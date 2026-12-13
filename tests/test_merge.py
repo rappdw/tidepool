@@ -247,7 +247,7 @@ class DocumentTest(unittest.TestCase):
               "started_at", "updated_at"]
         sk = ["host", "sandbox", "workspace_path", "workspace_exists", "agents",
               "attached_clients", "started_at", "updated_at", "last_used_at", "container",
-              "group", "display_name"]
+              "activity", "group", "display_name"]
         for h in doc["hosts"]:
             self.assertEqual(list(h), hk)
             if h["error"] is not None:

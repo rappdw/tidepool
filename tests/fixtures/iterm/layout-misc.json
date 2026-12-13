@@ -42,28 +42,32 @@
       "profile": "alpha @ host-c",
       "group": "work",
       "host": "host-c",
-      "sandbox": "alpha-1111aaaa"
+      "sandbox": "alpha-1111aaaa",
+      "title": "host-c:alpha"
     },
     {
       "guid": "tidepool-52c3ba15-fbb7-5d34-835b-5f0a96c0bd9a",
       "profile": "alpha @ host-d (attached)",
       "group": "work",
       "host": "host-d",
-      "sandbox": "alpha-1111aaaa"
+      "sandbox": "alpha-1111aaaa",
+      "title": "host-d:alpha"
     },
     {
       "guid": "tidepool-c36e569c-0cc3-5e04-8274-7db59fb2c193",
       "profile": "zork (attached)",
       "group": "work/foo",
       "host": "host-a",
-      "sandbox": "zork-3dfda686"
+      "sandbox": "zork-3dfda686",
+      "title": "host-a:zork"
     },
     {
       "guid": "tidepool-576546b3-e683-5dee-ac43-b319110896e9",
       "profile": "beta (attached)",
       "group": "misc",
       "host": "host-c",
-      "sandbox": "beta-2222bbbb"
+      "sandbox": "beta-2222bbbb",
+      "title": "host-c:beta"
     }
   ]
 }
