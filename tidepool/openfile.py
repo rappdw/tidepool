@@ -15,6 +15,8 @@ published by sandy), an absolute path under it is mapped to the same place
 under the workspace first (``map_target``). A document on the local host (Word,
 PowerPoint, Excel, PDF, HTML and the like, ``DOCUMENT_EXTENSIONS``) opens
 in the Mac's default app for its type instead: an HTML page in the browser.
+A document on a remote host is copied to the Mac first (``tidepool.remotedoc``)
+and the copy opened the same way.
 A failure is also shown as a macOS notification (``notify_argv``), since
 iTerm2 does not show the command's stderr. Pure, apart from ``find_code`` and ``notify_failure``.
 """

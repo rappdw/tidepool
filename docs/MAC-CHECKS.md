@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. Commands use copies under `/tmp` where they need another config.
+**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -682,6 +682,48 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 **If not:** Close and reopen the tab, try again, and record which one worked. That tells whether iTerm2 3.x applies a changed dynamic profile's Semantic History to open tabs.
 
+### F4. A remote document opens as a read-only copy
+
+**Source:** 16.M1
+
+**Run:**
+
+1. In a tidepool tab for a session on a remote host, have the agent write a Word file (or copy one into the workspace) and print its name, such as `report.docx`. Attach and Cmd-click it.
+2. In Word, type a character and press Cmd-S.
+3. Cmd-click a `.pdf` in the same way, and an `.html` page.
+4. Have the agent change `report.docx`, then Cmd-click it again.
+5. In a terminal: `ls -l "$TMPDIR/tidepool-open/ALIAS"/*/` and `tidepool open --print -- ALIAS WORKSPACE report.docx`.
+
+**Expect:**
+
+- (1) Word opens `report.docx` within a few seconds.
+- (2) Word says the file is read-only or asks for a new name. Nothing changes on the host.
+- (3) The PDF opens in Preview and the page in the browser. The page's images and styles may be missing; that is a known limit.
+- (4) Record what Word does with the second click: it shows the new contents, or keeps the old window.
+- (5) Each copy is listed as `-r--r--r--` under a 16-hex folder. `--print` prints three lines: an `ssh ... ALIAS '/bin/sh -c ...'` line, `copy to /var/folders/.../tidepool-open/ALIAS/.../report.docx` and `/usr/bin/open ...`.
+
+**If not:** Report the notification's text and the output of step 5.
+
+### F5. Failures are reported and open nothing
+
+**Source:** 16.M2
+
+**Run:**
+
+1. Cmd-click a document name that does not exist on the host (have the agent print `missing.docx`).
+2. In a terminal, put `[open]` with `max_document_mb = 1` in a copy of the config: `cp ~/.sandy/tidepool.conf /tmp/tp.conf && printf '\n[open]\nmax_document_mb = 1\n' >> /tmp/tp.conf`. Then run `tidepool open --config /tmp/tp.conf -- ALIAS WORKSPACE BIG.pdf` for a PDF over 1 MB on that host.
+3. With Wi-Fi off, Cmd-click a document in a remote tab.
+4. If one of your remote hosts is a Mac, repeat F4 step 1 in a tab for that host.
+
+**Expect:**
+
+- (1) A notification "tidepool open failed" with `ALIAS:.../missing.docx: no such file`. No app opens.
+- (2) Exit status 1 and `tidepool: open: ALIAS:...BIG.pdf is larger than 1 MB, the limit ([open] max_document_mb in tidepool.conf)`. Nothing opens.
+- (3) Within about 20 seconds, a notification that ssh could not reach the host.
+- (4) The document opens, which shows that the script works with macOS's `sh`, `wc` and `tr`.
+
+**If not:** Report the notification text, or run the clicked command with `--print` and report it.
+
 ## tidepool start
 
 `SCRATCH` is a new, empty folder on the host, such as `/home/YOU/dev/tp-scratch` (on a Mac host, `/Users/YOU/dev/tp-scratch`), made with `mkdir` first. After each check that starts a session, stop it on the host with `sandy --stop --workspace SCRATCH`.
@@ -962,6 +1004,8 @@ At the first question of the last command press Ctrl-D.
 | F1 | |
 | F2 | |
 | F3 | |
+| F4 | |
+| F5 | |
 | S1 | |
 | S2 | |
 | S3 | |
