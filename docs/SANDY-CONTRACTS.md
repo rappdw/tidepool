@@ -39,6 +39,8 @@ Per `running_containers[]` entry:
 | `attached_clients` | tmux's attached-client count for daemon sessions; `null` for non-daemon. `0` is a real value. |
 | `started_at` | ISO-8601, UTC, in the spec's example. **Observed (2026-12-09):** sandy emits Docker's form instead, such as `2026-12-06 16:24:46 -0700 MST` in the host's own zone, and its own test fixture expects that form. tidepool reads both (DESIGN 3.1, "Times"); the mismatch is reported as rappdw/sandy#660. |
 | `updated_at` | Set when `sandy --update-sessions` restarted the session for an image update; `null` otherwise. |
+| `activity` | Since sandy 2.14.0. What the container's agents are doing, or `null` (unknown). Shape and handling in 1a. |
+| `container_workspace_path` | Since sandy 2.14.0. Where the workspace is mounted inside the container, or `null` (unknown). Shape, join rule and handling in 1a. |
 
 Throughout sandy's machine output, **`null` means unknown**, never "not applicable". Show it as unknown.
 
@@ -74,13 +76,15 @@ Abridged example (full mode; light mode drops `image_stale` from container entri
 
 Before writing fixtures, compare this with a real `sandy --print-state light` from one of Dan's hosts (ask him for one) and with the full example in sandy's spec. This abridged copy drops many fields.
 
-## 1a. Proposed, shape fixed for sandy 2.14.0 (not yet released): activity and container_workspace_path
+## 1a. Since sandy 2.14.0: activity and container_workspace_path
 
-**Not a contract yet.** The shape of both fields is fixed for sandy 2.14.0 (not yet released; `schema_version` stays 4). tidepool reads each when it is present and shows nothing when it is not (D31, D32); it never chooses by sandy's version. When sandy ships them, move these into section 1's field table, and the operator updates the consumer registration, rappdw/sandy#662, which says to update it "when tidepool starts reading anything new".
+Published in sandy 2.14.0 (released 2026-12-14, tag `v2.14.0`, `d4071561`; `schema_version` stays 4). Re-read 2026-12-15 from `SPEC_INTROSPECTION.md` at `v2.14.0`: the text for both fields is unchanged from `dd72a4c`, where it was first read. tidepool reads each when it is present and treats it as unknown when it is absent (a sandy before 2.14.0) or `null`, so it never chooses by sandy's version (D31, D32). The consumer registration, rappdw/sandy#662, is updated by the operator to list both.
+
+A container launched by a sandy before 2.14.0 keeps reporting `null` for both until it is relaunched: both come from what sandy records at launch. `activity` also needs `node` on the host's PATH (rappdw/sandy#691 tracks a route without it).
 
 ### activity (rappdw/sandy#685)
 
-Read 2026-12-12 and 2026-12-13 from rappdw/sandy#685 and its comments.
+Read 2026-12-12 and 2026-12-13 from rappdw/sandy#685 and its comments; checked 2026-12-15 against `SPEC_INTROSPECTION.md` at `v2.14.0`, which gives the same shape and adds causes of `null` (no `node`, a record outside its strict input rules, a parse over 10 s, a bad container id). Its timestamp check is a format pattern, not a calendar check; tidepool reads an impossible date as unknown.
 
 Per `running_containers[]` entry (light mode carries it as full mode does): `activity` is `null` (unknown: an agent without a hook, the feature off, no record yet) or an object with exactly `summary`, `since` and `sessions`. It is present on every entry in 2.14.0 and later; absent means an older sandy, which is unknown.
 
@@ -93,7 +97,7 @@ How tidepool treats it: unknown fields are ignored; a `summary` or `state` it do
 
 ### container_workspace_path (rappdw/sandy#689)
 
-Read 2026-12-13 from `SPEC_INTROSPECTION.md` at sandy `dd72a4c` (merged to sandy's `build`).
+Read 2026-12-13 from `SPEC_INTROSPECTION.md` at sandy `dd72a4c`; unchanged at `v2.14.0`.
 
 On every `running_containers[]` entry, in light and full mode, right after `activity`: a string or `null`. The string is the absolute path at which the workspace is mounted inside the container (also the container's working directory). Sandy reads it from the launch's copy of the marker, re-validates it, and never computes it from the mount rule, which "is not a contract and may change". Sandy guarantees: well-formed UTF-8, no control characters, at most 4096 bytes, no empty, `.` or `..` component, no trailing `/` (except `/` itself), and no Unicode normalisation. `null` means unknown: a container from a sandy before 2.14.0, a foreign container, a proxy sidecar, an unsafe or missing sandbox, launch directory or copy, or a marker that fails validation.
 
