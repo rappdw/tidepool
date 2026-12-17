@@ -22,7 +22,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 14 | Agent activity on tabs | 13 | done |
 | 15 | Cmd-click maps container paths to the host | 14 | done |
 | 16 | Remote documents open as read-only copies | 15 | done |
-| 17 | `tidepool upgrade` | 16 | todo |
+| 17 | `tidepool upgrade` | 16 | done |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 

@@ -65,6 +65,7 @@ from tidepool.start import (
     GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
     choose_workspace, read_line, rules_line, run_start, workspace_problem,
 )
+from tidepool.upgrade import run_check, run_upgrade, running_lib
 from tidepool.utctime import parse_utc
 
 
@@ -217,6 +218,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--assist", action="store_true",
         help="walk through the proposal and write the accepted groups to the "
         "config file")
+    up = sub.add_parser(
+        "upgrade", help="update this installation of tidepool in place")
+    up.add_argument(
+        "--ref", metavar="REF", default="main",
+        help="branch, tag or commit to install (default: main)")
+    up.add_argument(
+        "--check", action="store_true",
+        help="say whether an upgrade would change anything; install nothing")
     return parser
 
 
@@ -420,6 +429,13 @@ def _list(args: argparse.Namespace) -> int:
         sys.stdout.write(out)
         sys.stderr.write(err)
     return exit_status(doc)
+
+
+def _upgrade(args: argparse.Namespace) -> int:
+    lib = running_lib()
+    if args.check:
+        return run_check(args.ref, full_version(), os.environ, lib, sys.stdout, sys.stderr)
+    return run_upgrade(args.ref, os.environ, lib, sys.stdout, sys.stderr)
 
 
 def _on_wait() -> None:
@@ -656,6 +672,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _start(args)
         if args.command == "groups":
             return _groups(args)
+        if args.command == "upgrade":
+            return _upgrade(args)
         return _list(args)
     except KeyboardInterrupt:
         print("tidepool: interrupted", file=sys.stderr)

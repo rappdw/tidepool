@@ -2,11 +2,11 @@
 
 These are the checks that only your Mac can do, because they need real hosts or iTerm2. Nothing here can run in the build sandbox. Each check has an ID, the earlier plan or decision it comes from (`Source`), the exact commands or clicks (`Run`), what you should see (`Expect`) and, where useful, what to do if not (`If not`). Write each result in the table at the end and bring it to the operator.
 
-**Order.** Before `build` is promoted to `main`: I1 (or I2), then H1 onwards. After promotion: I6 and I7.
+**Order.** Before `build` is promoted to `main`: I1 (or I2), then I8, then H1 onwards. After promotion: I6, I7 and I9.
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
+**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -112,6 +112,41 @@ python3 -c 'import json,os; print(json.load(open(os.path.expanduser("~/Library/A
 ```
 
 **Expect:** `/Users/YOU/.local/bin/tidepool`. (A layout written from a checkout keeps the checkout's command until `tidepool iterm` runs again.)
+
+### I8. Upgrade from build, before promotion
+
+**Source:** 17.M1
+
+**Run:** After I1 (installed from `build`; the build installed by I1 is the one that has `upgrade`).
+
+```sh
+tidepool upgrade --check --ref build; echo "exit $?"
+sed -n 3p ~/.local/bin/tidepool
+tidepool upgrade --ref build; echo "exit $?"
+sed -n 3p ~/.local/bin/tidepool
+tidepool upgrade --check --ref build; echo "exit $?"
+```
+
+**Expect:** The first check prints `installed: tidepool 0.10.0+XXXXXXX` (the version I1 showed), `available: tidepool ... at build (commit XXXXXXX)`, `up to date` and `exit 0`. If `build` moved since I1, it prints `update available; run: tidepool upgrade --ref build` and `exit 10` instead. The upgrade prints `tidepool: upgrade: installing build with https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh`, then the installer's lines as in I1 with `updated` instead of `installed`, and `exit 0`. Both `sed` lines are identical: the same Python path and library folder. The last check says `up to date`, `exit 0`.
+
+**If not:** Report the whole output (home folder replaced).
+
+### I9. Upgrade to main, after promotion
+
+**Source:** 17.M2
+
+**Run:**
+
+```sh
+tidepool upgrade --check; echo "exit $?"
+tidepool upgrade; echo "exit $?"
+tidepool --version
+tidepool upgrade --check; echo "exit $?"
+```
+
+**Expect:** The first check shows `available: tidepool VERSION... at main (commit ...)` and `up to date` (exit 0) or `update available; run: tidepool upgrade` (exit 10). The upgrade starts with `tidepool: upgrade: installing main with https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh` and ends with exit 0. `tidepool --version` shows the version the first check named as available (with the commit when `main` is past the release). The last check says `up to date`, exit 0.
+
+**If not:** Report the whole output (home folder replaced).
 
 ## Hosts and sandy's output
 
@@ -965,6 +1000,8 @@ At the first question of the last command press Ctrl-D.
 | I5 | |
 | I6 | |
 | I7 | |
+| I8 | |
+| I9 | |
 | H1 | |
 | H2 | |
 | H3 | |
