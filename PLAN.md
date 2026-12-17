@@ -22,6 +22,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 14 | Agent activity on tabs | 13 | done |
 | 15 | Cmd-click maps container paths to the host | 14 | done |
 | 16 | Remote documents open as read-only copies | 15 | done |
+| 17 | `tidepool upgrade` | 16 | todo |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
@@ -411,3 +412,31 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - The new config key: default, valid values, invalid values rejected with a clear message.
 - The existing tests pass unchanged except where this brief names a change.
 - **Mac check:** in a remote session's tab, Cmd-click a `.docx` the agent produced; Word opens it, and an attempt to save warns that it is read-only (or asks for a new name). A `.pdf` opens in Preview.
+
+## Step 17: `tidepool upgrade`
+
+**Goal.** `tidepool upgrade` updates the installed tidepool in place, so the operator no longer pastes the `curl ... | bash` line to update (D34). `tidepool upgrade --check` says whether an update is available without installing anything.
+
+**Decided (operator, 2026-12-17).**
+- A subcommand, `tidepool upgrade`, like the other commands; not a flag.
+- It installs `main` by default; `--ref REF` (a branch, tag or commit, with the installer's own rules for `TIDEPOOL_REF`) installs another. The installer does **not** start recording what it installed from, so an install from `build` is upgraded to `main` unless `--ref build` is given. Say which ref is being installed before installing.
+- It runs the installer: it downloads `install.sh` from that ref and runs it, so there is one install path and every installer check still comes before anything is replaced. No second implementation of the install in Python.
+- `--check` is included.
+
+**Build.**
+- **Keeps the current installation's interpreter and folder.** The upgrade runs the installer with `TIDEPOOL_PYTHON` and `TIDEPOOL_INSTALL_DIR` set to what the running installation uses, worked out from the installed launcher (the `tidepool` the installer wrote, recognised by its marker line, whose library folder is the one this code runs from), not from `sys.executable` (which may be a resolved path that a Command Line Tools update moves; DESIGN 3.6). The planner works out how the running code finds its launcher and records it. When tidepool is not running from an installed copy (a clone run with `python3 -m tidepool`, or the launcher cannot be found or is not the installer's), `upgrade` refuses with a message that says how to install, and changes nothing.
+- **Download:** with `curl -fsSL` (as the installer does, and with a time limit), from the same host the one-liner uses (`raw.githubusercontent.com/rappdw/tidepool/REF/install.sh`), into a temporary file, then `/bin/bash FILE` with `TIDEPOOL_REF=REF`, the two settings above, and the rest of the environment; stdin from `/dev/null`; the installer's output passed through. No shell string is built from `REF`: it is validated as the installer validates `TIDEPOOL_REF`, and passed in argv and the environment only. The installer's exit status is `upgrade`'s.
+- **`--check`:** reads the version available at REF (for example `tidepool/__init__.py` at that ref, parsed for `__version__` without running it) and the commit REF points to, where it can (the GitHub API call the installer already makes for `vVERSION`, applied to REF), and prints the installed version (`tidepool --version`'s text) and the available one, then whether an upgrade would change anything: "up to date", "update available", or, when it cannot tell (no commit, a lookup that failed), says so. Exit status: the planner proposes one (for example 0 up to date, 10 update available, 1 could not tell) and documents it. Nothing is written.
+- **Errors:** no `curl`, a failed or empty download, a non-installed copy, an invalid `--ref`: non-zero with a clear message; nothing installed is touched.
+- **After an upgrade** the installer already reports when the iTerm2 script changed and needs a restart; `upgrade` adds nothing to that, except, if the planner finds it useful, a reminder to run `tidepool iterm` when the profiles' command may have changed (as README "What `tidepool iterm` writes" asks after updating).
+- **Docs.** README (Install: **Update** now says `tidepool upgrade`, with `--ref` and `--check`; the one-liner stays for a first install), DESIGN 3.6 (a subsection for `upgrade`), MAC-CHECKS (a check, below).
+
+**Acceptance.**
+- With a fake `curl` on a test-local PATH that serves a test `install.sh` (one that records its argv and environment and exits with a chosen status): `tidepool upgrade` from an installed copy (made in a temporary `HOME` by the real `install.sh` with `TIDEPOOL_LOCAL_INSTALL`) downloads from the URL for `main`, runs the script with `TIDEPOOL_REF=main` and that installation's `TIDEPOOL_PYTHON` and `TIDEPOOL_INSTALL_DIR`, passes its output through, and exits with its status. `--ref build` gives the `build` URL and `TIDEPOOL_REF=build`.
+- An invalid `--ref` (starting with `-` or `/`, or containing `..`, or as the installer otherwise refuses) is refused before anything is downloaded.
+- Run from a source tree rather than an installed copy, `upgrade` refuses and runs no `curl`.
+- A failed download (fake `curl` exits non-zero, or serves an empty file) exits non-zero, runs no installer, and leaves the installation unchanged.
+- `--check` with the fake `curl` serving a version file (and a commit, where the planner's design asks for one): prints both versions and the right one of "up to date", "update available" or "cannot tell", with the documented exit status, and writes nothing.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac check:** `tidepool upgrade --check` prints the installed and available versions; `tidepool upgrade` updates in place, `tidepool --version` afterwards shows what `main` holds; `tidepool upgrade --ref build` installs `build`.
+
