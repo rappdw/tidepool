@@ -23,6 +23,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 15 | Cmd-click maps container paths to the host | 14 | done |
 | 16 | Remote documents open as read-only copies | 15 | done |
 | 17 | `tidepool upgrade` | 16 | done |
+| 18 | Attach on tab select | 17 | todo |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
@@ -440,3 +441,28 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - The existing tests pass unchanged except where this brief names a change.
 - **Mac check:** `tidepool upgrade --check` prints the installed and available versions; `tidepool upgrade` updates in place, `tidepool --version` afterwards shows what `main` holds; `tidepool upgrade --ref build` installs `build`.
 
+## Step 18: Attach on tab select
+
+**Goal.** With `[iterm] attach = select`, selecting a tidepool tab attaches it; Enter is no longer needed (D35). The default, `enter`, keeps today's behaviour exactly (D26).
+
+**Decided (operator, 2026-12-17).**
+- A setting, not a change of default: `[iterm] attach`, `enter` (default) or `select`, exactly as written; anything else is a configuration error, exit 2, as the other `[iterm]` keys are.
+- With `select`, a placeholder attaches by itself the first time its tab is selected. Opening the window, or a refresh opening tabs, attaches nothing that is not selected.
+- The D24 warning is still printed by the placeholder, but with `select` it does not stop the attach.
+- Enter still connects in either mode, and Ctrl-D still leaves without connecting.
+
+**Build.**
+- **How selection reaches the placeholder.** The planner works this out from iTerm2's own source and documentation, not from memory, and records what it found. The preferred mechanism needs no keystrokes from outside: the placeholder turns on the terminal's focus reporting (DECSET 1004), treats a focus-in report (`ESC [ I`) as Enter, turns focus reporting off again before connecting (and on every exit path, so nothing is left on for the attached session or the shell), and ignores focus-out (`ESC [ O`). The planner confirms that iTerm2 sends focus-in when a session's tab becomes selected in an active window, and what it sends when a window opens or iTerm2 becomes active, and records which tab, if any, attaches when the window opens. If focus reporting does not work for this, the fallback is the iTerm2 script (`tidepool_tabs.py`) acting on the tab-selection event; it must never send a keystroke to a session that is not provably at the placeholder (for example a user variable the placeholder sets and clears, checked immediately before sending), because a stray Enter in an attached session goes to the agent. Either way the planner says which, and why.
+- **Reading input.** Focus reports arrive on the placeholder's stdin with whatever the operator types. The placeholder must still treat a plain Enter as connect and end of input as leave, must not connect on any other bytes (including a partial escape sequence, or another escape sequence such as an arrow key), and must not leave unread focus bytes that the attached session would receive. Raw or cbreak terminal mode, if used, is restored on every path (connect, Ctrl-D, Ctrl-C, SIGHUP, an error).
+- **Where the setting goes.** `[iterm] attach` (3.2). `tidepool iterm` writes the mode into each profile's placeholder command (for example `tidepool attach --placeholder --on-select ...`; the option name is the planner's, accepted only with `--placeholder`), so the profiles carry it and the placeholder needs no config read. With `enter` the command is exactly what it is today, so existing profiles are unchanged byte for byte. Changing the setting takes effect for tabs opened after the next refresh; open tabs are unchanged. If the fallback is chosen, the layout carries the mode instead, additively (`layout_version` stays 1).
+- **Placeholder text.** With `select`, the last line says the tab attaches when selected (and that Enter also works), instead of "Press Enter to attach".
+- **Docs.** README (the `[iterm]` key, what selecting a tab does, the D24 note that with `select` the warning does not stop the attach), DESIGN 3.2, 3.3 (`--placeholder` and the new option), 3.5 (the profile's `Command`), MAC-CHECKS (below).
+
+**Acceptance.**
+- Config: `attach = enter`, `attach = select`, and no key load; `attach = Select`, `attach =`, or another value is exit 2 with a message naming the key and the allowed values.
+- With `enter` (and with no key), the profiles `tidepool iterm` writes are identical to those written before this step (a test compares them with the existing expected output).
+- With `select`, each session profile's command carries the new option; nothing else in the profile changes.
+- The placeholder, driven on a pseudo-terminal or a fake stdin (whichever the planner's design needs; no iTerm2): in select mode, a focus-in report connects (the fake sandy or ssh is run once); a focus-out report, an arrow key, other text, or a lone `ESC` does not; Enter connects; end of input leaves with exit 0 and runs nothing. In enter mode, a focus-in report does not connect. Focus reporting is turned on only in select mode, and is turned off before the child runs and on every exit path (the bytes written to the terminal show both). Terminal settings are restored on every exit path.
+- The option is refused without `--placeholder`.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac checks:** with `attach = select` and a refresh: (1) opening the tidepool window attaches at most the one tab shown, and the planner's finding says which; (2) clicking another tab's title attaches it within a second, with no Enter; (3) clicking back to an attached tab sends nothing to the session (the agent's prompt is unchanged); (4) switching to another app and back does not attach any tab other than the one shown; (5) a session with another client attached shows the warning and attaches anyway; (6) with `attach = enter`, nothing attaches until Enter, as before.
