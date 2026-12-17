@@ -27,7 +27,7 @@ Settings are environment variables, set on the `bash` side of the pipe, for exam
 - `TIDEPOOL_REF`: the branch, tag or commit to download (default `main`).
 - `TIDEPOOL_LOCAL_INSTALL`: install from a clone instead of downloading: `TIDEPOOL_LOCAL_INSTALL=. bash install.sh`. Not together with `TIDEPOOL_REF`.
 
-**Update** by running the same line again; it replaces the package and the command in place. If the iTerm2 script changed, restart it (or iTerm2). To see what is installed:
+**Update** with `tidepool upgrade`. It downloads the installer from `main` and runs it with the Python and the command folder of the current install, so the package and the command are replaced in place, after all the installer's checks. `tidepool upgrade --ref build` (a branch, tag or commit) installs something else, and a later plain `tidepool upgrade` goes back to `main`: tidepool does not remember where it was installed from. `tidepool upgrade --check` says whether an upgrade would change anything and installs nothing: exit 0 is up to date, 10 is update available, 1 is cannot tell (for example when GitHub's lookup limit of 60 an hour is reached). An install made before `upgrade` existed updates once with the one-liner above, which still works and is still the way to install the first time. If the iTerm2 script changed, restart it (or iTerm2). To see what is installed:
 
 ```console
 $ tidepool --version
