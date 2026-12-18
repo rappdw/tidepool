@@ -156,6 +156,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="show the session's details and wait for Enter before connecting",
     )
     a.add_argument(
+        "--on-select",
+        action="store_true",
+        help="with --placeholder: also attach when the terminal reports focus "
+        "(the tab is selected)",
+    )
+    a.add_argument(
         "--name", metavar="NAME",
         help="session name to show (needs --placeholder)",
     )
@@ -252,8 +258,12 @@ def _attach(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         args.name is not None
         or args.started_at is not None
         or args.attached_clients is not None
+        or args.on_select
     ):
-        parser.error("--name, --started-at and --attached-clients need --placeholder")
+        parser.error(
+            "--name, --started-at, --attached-clients and --on-select "
+            "need --placeholder"
+        )
     path = config_path(args.config, os.environ)
     try:
         config = load_config(path)
@@ -280,6 +290,7 @@ def _attach(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
         host,
         args.workspace,
         placeholder=args.placeholder,
+        on_select=args.on_select,
         started_at=args.started_at,
         attached_clients=args.attached_clients,
         name=args.name,
@@ -507,6 +518,7 @@ def _iterm(args: argparse.Namespace) -> int:
             ungrouped_group=config.ungrouped_group,
             activity_poll=config.activity_poll,
             activity_argv=activity_argv(command, cmd_config),
+            attach_mode=config.attach,
         )
         layout_path = os.path.join(state_dir, LAYOUT_FILE)
         profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
