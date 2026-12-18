@@ -87,6 +87,7 @@ def attach_argv(
     session: Mapping[str, Any],
     config_path: Optional[str] = None,
     path: Optional[str] = None,
+    on_select: bool = False,
 ) -> List[str]:
     # iTerm2 runs a profile's command with only the system PATH, so a local
     # sandy would not find docker: carry the PATH `tidepool iterm` ran with.
@@ -94,7 +95,10 @@ def attach_argv(
     argv += list(tidepool_command) + ["attach"]
     if config_path:
         argv.append("--config=" + config_path)
-    argv += ["--placeholder", "--name=" + _name(session)]
+    argv.append("--placeholder")
+    if on_select:
+        argv.append("--on-select")
+    argv.append("--name=" + _name(session))
     started = session.get("started_at")
     if started is not None:
         argv.append("--started-at=" + started)
@@ -226,7 +230,11 @@ def render_iterm(
     ungrouped_group: Optional[str] = None,
     activity_poll: Optional[int] = None,
     activity_argv: Optional[Sequence[str]] = None,
+    attach_mode: Optional[str] = None,
 ) -> Rendered:
+    if attach_mode not in (None, "enter", "select"):
+        raise ValueError(f"attach_mode {attach_mode!r}; expected enter or select")
+    on_select = attach_mode == "select"
     path_env = usable_path(path_env)
     version = document.get("schema_version")
     if version != 1 or isinstance(version, bool):
@@ -259,7 +267,9 @@ def render_iterm(
     for path, members in blocks:
         for s in members:
             host, sandbox = s["host"], s["sandbox"]
-            argv = attach_argv(tidepool_command, s, config_path, path_env)
+            argv = attach_argv(
+                tidepool_command, s, config_path, path_env, on_select=on_select
+            )
             oargv = open_argv(tidepool_command, s, config_path, path_env)
             if any(
                 _CONTROL.search(a) or "$$" in a or "\\1" in a

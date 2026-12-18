@@ -35,7 +35,7 @@ SANDY_OPTIONS = {"--attach", "--workspace", "--print-state", "--print-version",
 #   06.Mn: steps/06 section 7.2; 07.Kn: steps/07 section 7.2; 08.In: steps/08 section 7.1;
 #   10.Sn: steps/10 section 7.2; 11.Gn: steps/11 section 7.2; 12.Wn: steps/12 section 7.3;
 #   15.Mn: steps/15 section 6.4; 16.Mn: steps/16 section 6.4;
-#   17.Mn: steps/17 section 6.4;
+#   17.Mn: steps/17 section 6.4; 18.Mn: steps/18 section 6.4;
 #   D23: docs/DESIGN.md D23 and section 5 item 5; Q6, Q9: section 5 items 6 and 9.
 REQUIRED = (
     ["01.7", "02.7", "05.7", "D23", "Q6", "Q9"]
@@ -52,6 +52,7 @@ REQUIRED = (
     + ["15.M1", "15.M2"]
     + ["16.M1", "16.M2"]
     + ["17.M1", "17.M2"]
+    + ["18.M%d" % i for i in range(1, 7)]
 )
 
 
@@ -374,7 +375,7 @@ class MacChecksTest(unittest.TestCase):
     def test_every_check_is_complete(self):
         ids = [c[0] for c in self.checks]
         self.assertEqual(len(ids), len(set(ids)), "duplicate IDs")
-        self.assertEqual(len(ids), 63)
+        self.assertEqual(len(ids), 69)
         for cid, _, lines in self.checks:
             with self.subTest(check=cid):
                 for marker in ("**Source:**", "**Run:**", "**Expect:**"):

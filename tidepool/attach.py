@@ -7,7 +7,9 @@ section 2; the layout of the command is ``docs/DESIGN.md`` 3.3.
 from __future__ import annotations
 
 import os
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -30,6 +32,21 @@ FIRST_DELAY = 1.0
 MAX_DELAY = 15.0
 RESET_AFTER = 60.0
 LAUNCH_FAILED = 127
+
+FOCUS_ON = "\x1b[?1004h"
+FOCUS_OFF = "\x1b[?1004l"
+DA_QUERY = "\x1b[c"  # primary device attributes: the fence
+SYNC_TIMEOUT = 1.0  # seconds to wait for the DA reply
+SEQ_MAX = 32  # longest escape sequence kept before it is dropped
+
+ENTER_PROMPT = "Press Enter to attach, or Ctrl-D to leave.\n"
+SELECT_PROMPT = (
+    "Attaches when you switch to this tab; press Enter to attach now, "
+    "or Ctrl-D to leave.\n"
+)
+
+# Events of the input parser
+ENTER, FOCUS_IN, LEAVE, DA_REPLY = "enter", "focus-in", "leave", "da-reply"
 
 
 @dataclass(frozen=True)
@@ -183,6 +200,7 @@ def render_placeholder(
     attached_clients: Optional[int],
     tz: Optional[tzinfo] = None,
     name: Optional[str] = None,
+    on_select: bool = False,
 ) -> str:
     rows = [] if name is None else [("session", printable(name))]
     rows += [
@@ -195,7 +213,7 @@ def render_placeholder(
     out += "\n"
     if attached_clients is not None and attached_clients > 0:
         out += LEGEND + "\n\n"
-    out += "Press Enter to attach, or Ctrl-D to leave.\n"
+    out += SELECT_PROMPT if on_select else ENTER_PROMPT
     return out
 
 
@@ -209,6 +227,146 @@ def wait_for_enter(fd: int = 0) -> bool:
             return False
         if b == b"\n":
             return True
+
+
+class InputParser:
+    """Turns the bytes typed at (or reported to) the placeholder into events.
+
+    Pure: no I/O. ``feed`` takes one byte and returns an event or None.
+    """
+
+    def __init__(self) -> None:
+        self._seq: Optional[bytearray] = None
+
+    def feed(self, byte: int) -> Optional[str]:
+        seq = self._seq
+        if seq is None:
+            if byte in (0x0A, 0x0D):
+                return ENTER
+            if byte == 0x04:
+                return LEAVE
+            if byte == 0x1B:
+                self._seq = bytearray([byte])
+            return None
+        if byte < 0x20 or byte == 0x7F:
+            # A control byte ends the sequence unfinished and counts afresh.
+            self._seq = None
+            return self.feed(byte)
+        if byte >= 0x80:
+            self._seq = None
+            return None
+        seq.append(byte)
+        if len(seq) == 2:
+            if byte not in (0x5B, 0x4F):  # not "[" or "O": a two-byte sequence
+                self._seq = None
+            return None
+        if seq[1] == 0x4F:  # SS3: one more byte ends it
+            self._seq = None
+            return None
+        if 0x40 <= byte <= 0x7E:  # CSI final byte
+            self._seq = None
+            if bytes(seq) == b"\x1b[I":
+                return FOCUS_IN
+            if byte == 0x63 and seq[2] == 0x3F:  # "?" ... "c"
+                return DA_REPLY
+            return None
+        if len(seq) >= SEQ_MAX:
+            self._seq = None
+        return None
+
+
+def _write_quietly(out: TextIO, text: str) -> None:
+    try:
+        out.write(text)
+        out.flush()
+    except Exception:
+        pass
+
+
+def _fence(fd: int, timeout: float) -> bool:
+    """Read and discard until the terminal's DA reply. False if it did not come."""
+    parser = InputParser()
+    end = time.monotonic() + timeout
+    while True:
+        left = end - time.monotonic()
+        if left <= 0:
+            return False
+        try:
+            ready, _, _ = select.select([fd], [], [], left)
+            if not ready:
+                return False
+            b = os.read(fd, 1)
+        except (OSError, ValueError):
+            return True  # nothing more can come; nothing to flush either
+        if b == b"":
+            return True
+        if parser.feed(b[0]) == DA_REPLY:
+            return True
+
+
+def wait_for_select(
+    fd: int = 0, out: TextIO = sys.stdout, sync_timeout: float = SYNC_TIMEOUT
+) -> bool:
+    """True to connect (focus-in or Enter), False to leave (Ctrl-D, end of input,
+    a read error). Restores the terminal before returning or raising."""
+    saved = _save_terminal(fd)
+    off_written = False
+    clean = False
+    try:
+        if saved is not None:
+            raw = list(saved)
+            raw[3] = raw[3] & ~(termios.ECHO | termios.ICANON)
+            raw[6] = list(saved[6])
+            raw[6][termios.VMIN] = 1
+            raw[6][termios.VTIME] = 0
+            termios.tcsetattr(fd, termios.TCSANOW, raw)
+            out.write(FOCUS_ON)
+            out.flush()
+        parser = InputParser()
+        connect: Optional[bool] = None
+        while connect is None:
+            try:
+                b = os.read(fd, 1)
+            except OSError:
+                connect = False
+                break
+            if b == b"":
+                connect = False
+                break
+            event = parser.feed(b[0])
+            if event in (ENTER, FOCUS_IN):
+                connect = True
+            elif event == LEAVE:
+                connect = False
+        if saved is not None:
+            off_written = True
+            out.write(FOCUS_OFF + DA_QUERY)
+            out.flush()
+            if not _fence(fd, sync_timeout):
+                try:
+                    termios.tcflush(fd, termios.TCIFLUSH)
+                except (OSError, termios.error):
+                    pass
+        clean = True
+        return connect
+    finally:
+        if saved is not None:
+            if not off_written:
+                _write_quietly(out, FOCUS_OFF)
+            if not clean:
+                try:
+                    termios.tcflush(fd, termios.TCIFLUSH)
+                except (OSError, termios.error):
+                    pass
+            _restore_terminal(fd, saved)
+
+
+class _Hangup(BaseException):
+    pass
+
+
+def _raise_hangup(signum, frame):
+    raise _Hangup()
 
 
 def resolve_executable(
@@ -233,6 +391,7 @@ def run_attach(
     workspace: str,
     *,
     placeholder: bool = False,
+    on_select: bool = False,
     started_at: Optional[str] = None,
     attached_clients: Optional[int] = None,
     name: Optional[str] = None,
@@ -251,13 +410,37 @@ def run_attach(
         err.flush()
         return LAUNCH_FAILED
     if placeholder:
+        select_mode = on_select
         out.write(
             render_placeholder(
-                host.alias, workspace, started_at, attached_clients, name=name
+                host.alias,
+                workspace,
+                started_at,
+                attached_clients,
+                name=name,
+                on_select=select_mode,
             )
         )
         out.flush()
-        if not wait_for_enter(stdin_fd):
+        if select_mode:
+            hung_up = False
+            previous = signal.signal(signal.SIGHUP, _raise_hangup)
+            try:
+                go = wait_for_select(stdin_fd, out)
+            except _Hangup:
+                hung_up = True
+            finally:
+                signal.signal(
+                    signal.SIGHUP, previous if previous is not None else signal.SIG_DFL
+                )
+            if hung_up:
+                # The terminal is already restored; die of SIGHUP as enter mode does.
+                signal.signal(signal.SIGHUP, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGHUP)
+                return 129
+            if not go:
+                return 0
+        elif not wait_for_enter(stdin_fd):
             return 0
     return attach_loop(
         host, workspace, lambda: run_attempt(argv, exe, environ), err=err
