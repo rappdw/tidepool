@@ -7,7 +7,7 @@ from pathlib import Path
 from tidepool.attach import DA_QUERY, FOCUS_OFF, FOCUS_ON
 
 from tests.fakes import FakeHosts
-from tests.fakes.pty_terminal import PtyTerminal, can_pty, masked
+from tests.fakes.pty_terminal import PtyTerminal, bound_test, can_pty, masked
 
 ROOT = Path(__file__).resolve().parent.parent
 QUERY = (FOCUS_OFF + DA_QUERY).encode()
@@ -21,6 +21,7 @@ class Base(unittest.TestCase):
     ON_SELECT = True
 
     def setUp(self):
+        bound_test(self, 25)
         self.fh = FakeHosts()
         self.addCleanup(self.fh.__exit__, None, None, None)
         self.fh.add_remote("host-a", ask="ready\n", exit=3)

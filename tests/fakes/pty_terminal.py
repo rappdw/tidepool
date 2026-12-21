@@ -55,7 +55,7 @@ class PtyTerminal:
         while time.time() < end:
             self._read(min(0.05, max(0.0, end - time.time())))
 
-    def expect(self, data, timeout=15, after=0):
+    def expect(self, data, timeout=10, after=0):
         """Wait until `data` is in the raw stream at or after offset `after`;
         return the offset just past it."""
         end = time.time() + timeout
@@ -80,7 +80,7 @@ class PtyTerminal:
     def attrs(self):
         return termios.tcgetattr(self.slave)
 
-    def wait(self, timeout=30):
+    def wait(self, timeout=15):
         end = time.time() + timeout
         while self.proc.poll() is None:
             if time.time() > end:
@@ -100,3 +100,20 @@ class PtyTerminal:
                 os.close(fd)
             except OSError:
                 pass
+
+
+def bound_test(case, seconds=20):
+    """Make a hang in `case` fail within `seconds` (SIGALRM in the main thread
+    interrupts a blocked read, select or terminal call and raises). Must be
+    called from setUp; the alarm is cancelled when the test ends."""
+    def expired(signum, frame):
+        raise AssertionError(
+            "%s: no result within %d s (a pty read or terminal call blocked)"
+            % (case.id(), seconds))
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(seconds)
+
+    def cancel():
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+    case.addCleanup(cancel)

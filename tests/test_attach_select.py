@@ -14,7 +14,7 @@ from tidepool.attach import (DA_QUERY, DA_REPLY, ENTER, ENTER_PROMPT, FOCUS_IN,
                              InputParser, render_placeholder, wait_for_select)
 from tidepool.listing import LEGEND
 
-from tests.fakes.pty_terminal import can_pty, masked
+from tests.fakes.pty_terminal import bound_test, can_pty, masked
 from tests.test_attach_cli import Base
 
 DA = b"\x1b[?62;4c"
@@ -91,11 +91,37 @@ class WaitPipeTest(unittest.TestCase):
 
 @unittest.skipUnless(can_pty(), "no pty available")
 class WaitPtyTest(unittest.TestCase):
+    """`wait_for_select` on an in-process pty.
+
+    Input is always written to the master only after the function has switched
+    the terminal out of canonical mode (it has then written FOCUS_ON to `out`),
+    so no test depends on how a platform carries a half-typed line across the
+    mode switch (BSD and Linux differ there). Every test has a watchdog."""
+
+    def setUp(self):
+        bound_test(self)
+
     def pair(self):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
         return master, slave
+
+    def after_focus_on(self, out, steps):
+        """In a thread: wait until FOCUS_ON is in `out`, then run `steps()`."""
+        def run():
+            end = time.time() + 10
+            while FOCUS_ON not in out.getvalue() and time.time() < end:
+                time.sleep(0.01)
+            steps()
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        self.addCleanup(t.join, 5)
+
+    def wait_for(self, out, text, timeout=10):
+        end = time.time() + timeout
+        while text not in out.getvalue() and time.time() < end:
+            time.sleep(0.01)
 
     def test_error_restores(self):
         master, slave = self.pair()
@@ -113,35 +139,21 @@ class WaitPtyTest(unittest.TestCase):
         master, slave = self.pair()
         saved = masked(termios.tcgetattr(slave))
         seen = {}
-
         out = io.StringIO()
 
         def terminal():
-            end = time.time() + 5
-            while FOCUS_ON not in out.getvalue() and time.time() < end:
-                time.sleep(0.01)
             lflag = termios.tcgetattr(slave)[3]
             seen["echo"] = bool(lflag & termios.ECHO)
             seen["icanon"] = bool(lflag & termios.ICANON)
             os.write(master, b"\x1b[I")
-            while DA_QUERY not in out.getvalue() and time.time() < end:
-                time.sleep(0.01)
+            self.wait_for(out, DA_QUERY)
             os.write(master, DA)
 
-        t = threading.Thread(target=terminal, daemon=True)
-        t.start()
-        result = []
-        w = threading.Thread(
-            target=lambda: result.append(wait_for_select(slave, out)), daemon=True)
-        w.start()
-        w.join(10)  # a bound, so a regression fails instead of hanging the gate
-        self.assertFalse(w.is_alive(), "wait_for_select did not return")
-        t.join(5)
-        self.assertEqual(result, [True])
+        self.after_focus_on(out, terminal)
+        self.assertTrue(wait_for_select(slave, out))
         self.assertEqual(out.getvalue(), FOCUS_ON + FOCUS_OFF + DA_QUERY)
         self.assertEqual(seen, {"echo": False, "icanon": False})
         self.assertEqual(masked(termios.tcgetattr(slave)), saved)
-
 
     def queued_after(self, master, slave):
         """What the slave reads once a newline follows (a flush removes the rest).
@@ -156,42 +168,49 @@ class WaitPtyTest(unittest.TestCase):
 
     def test_deadline_flushes_queued_bytes(self):
         master, slave = self.pair()
+        out = io.StringIO()
 
         def late_fence(fd, timeout):
             os.write(master, b"\x1b[O")  # arrives, unread, as the deadline passes
+            time.sleep(0.2)  # let the terminal deliver it to the input queue
             return False
 
+        self.after_focus_on(out, lambda: os.write(master, b"\n"))
         with mock.patch("tidepool.attach._fence", late_fence):
-            self.assertTrue(wait_for_select_with(master, slave, b"\n"))
+            self.assertTrue(wait_for_select(slave, out))
         self.assertEqual(self.queued_after(master, slave), b"\n")
 
     def test_reply_in_time_keeps_later_bytes(self):
         master, slave = self.pair()
+        out = io.StringIO()
 
         def fence(fd, timeout):
             os.write(master, b"after")  # typed after the reply: not ours to drop
+            time.sleep(0.2)
             return True
 
+        self.after_focus_on(out, lambda: os.write(master, b"\n"))
         with mock.patch("tidepool.attach._fence", fence):
-            self.assertTrue(wait_for_select_with(master, slave, b"\n"))
+            self.assertTrue(wait_for_select(slave, out))
         self.assertEqual(self.queued_after(master, slave), b"after\n")
 
     def test_error_flushes_queued_bytes(self):
         master, slave = self.pair()
-        os.write(master, b"abc")
+        out = io.StringIO()
 
-        class Boom(io.StringIO):
-            def write(self, s):
-                raise RuntimeError("boom")
+        def broken(self, byte):
+            raise RuntimeError("boom")
 
-        with self.assertRaises(RuntimeError):
-            wait_for_select(slave, Boom())
+        def typed():
+            os.write(master, b"abcd")
+            time.sleep(0.2)
+
+        self.after_focus_on(out, typed)
+        with mock.patch.object(InputParser, "feed", broken):
+            with self.assertRaises(RuntimeError):
+                wait_for_select(slave, out)
+        # "a" was read before the error; "bcd" was queued and must be flushed.
         self.assertEqual(self.queued_after(master, slave), b"\n")
-
-
-def wait_for_select_with(master, slave, typed):
-    os.write(master, typed)
-    return wait_for_select(slave, io.StringIO())
 
 
 class PromptTest(unittest.TestCase):
