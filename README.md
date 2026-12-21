@@ -82,6 +82,14 @@ match = sandy tidepool
   [iterm]
   activity_poll = 60
   ```
+- `attach`, in `[iterm]`: `enter` (the default) or `select`. With `enter` a tidepool tab attaches when you press Enter in it. With `select` it attaches the first time you switch to it (see "Open sessions in iTerm2"); Enter still works, and Ctrl-D still leaves. It applies to tabs opened after the next refresh. The tab that is already shown when the window opens does not attach by itself: press Enter in it, or switch away and back.
+
+  ```ini
+  [iterm]
+  # enter (default): a tab attaches when you press Enter in it
+  # select: a tab attaches the first time you switch to it
+  attach = select
+  ```
 - `max_document_mb`, in `[open]`: the largest document (in MB) that a Cmd-click copies from a remote host (default 100; 1 to 1024):
 
   ```ini
@@ -229,7 +237,7 @@ Press the key. It opens one window with a tab for each session, in tab groups. S
 
 `iterm` asks every host (as `list` does) and writes three files, each atomically:
 
-- `~/Library/Application Support/iTerm2/DynamicProfiles/tidepool.json`: one iTerm2 profile per session. iTerm2 loads it by itself and lists the profiles under Profiles > `tidepool`, one submenu per group, `no group` for the rest. Each profile sets the tab title to `HOST:NAME`, gives the tab a colour per group, and runs `tidepool attach --placeholder`, so opening it shows the session's details and attaches only when you press Enter. Everything else (colours, font and so on) comes from your default iTerm2 profile. The command runs with the `PATH` you ran `tidepool iterm` with, since iTerm2 would otherwise give it only the system `PATH`, and a session on this Mac would not find `docker`; the refresh key keeps that `PATH`. After changing your `PATH`, or after updating tidepool, restart iTerm2 (so it loads the new script) and run `tidepool iterm` in a terminal again. A session with a client attached is named `... (attached)` (see [The last attach wins](#the-last-attach-wins)).
+- `~/Library/Application Support/iTerm2/DynamicProfiles/tidepool.json`: one iTerm2 profile per session. iTerm2 loads it by itself and lists the profiles under Profiles > `tidepool`, one submenu per group, `no group` for the rest. Each profile sets the tab title to `HOST:NAME`, gives the tab a colour per group, and runs `tidepool attach --placeholder`, so opening it shows the session's details and attaches only when you press Enter (or, with `attach = select`, when you switch to the tab; the profile then runs `tidepool attach --placeholder --on-select`). Everything else (colours, font and so on) comes from your default iTerm2 profile. The command runs with the `PATH` you ran `tidepool iterm` with, since iTerm2 would otherwise give it only the system `PATH`, and a session on this Mac would not find `docker`; the refresh key keeps that `PATH`. After changing your `PATH`, or after updating tidepool, restart iTerm2 (so it loads the new script) and run `tidepool iterm` in a terminal again. A session with a client attached is named `... (attached)` (see [The last attach wins](#the-last-attach-wins)).
 - `~/Library/Application Support/tidepool/iterm-layout.json`: the tabs and groups, in order, read by the script.
 - `~/Library/Application Support/tidepool/iterm-document.json`: the last result, read by the next `iterm` run.
 
@@ -250,7 +258,7 @@ Run `iterm` again, or press the key, whenever you like.
 - *Names and groups* of kept sessions follow your current config.
 - A session whose workspace path has a control character or `$$` gets no profile; stderr says so.
 
-Each press of the key first brings the tidepool window to the front, or, if there is none, opens it at once from the last refresh's layout (with tabs for the profiles iTerm2 has already loaded), and the console says `tidepool: opened N tab(s) from the last layout`. Then it runs the same `tidepool iterm` command as the last terminal run (its `--config`, `--display-name`, `--tidepool-command` and so on, and its `PATH`; run `iterm` in a terminal once to change them), waits up to 10 seconds for iTerm2 to load the new profiles, then applies the layout: it finds the window tidepool opened (the one with the most tidepool tabs) or opens a new one if there is none, opens a tab for each session that has none, and puts tabs into tab groups named by the full group path (`sandy`, `sandy/ui`; nested groups sit beside their parent, since iTerm2's API cannot nest them). You can nest groups by hand and the script keeps that; a group you rename is treated as missing and recreated. Existing tabs are never reopened, closed or reconnected; the one exception is a tab that the same press opened from the last layout for a session that has since ended, which is closed (`tidepool: closed N tab(s) for sessions that have ended`). New tabs show the placeholder; nothing attaches until you press Enter. The refresh output (`wrote N profiles ...`, `opened N tab(s) ...`) appears in Scripts > Manage > Console.
+Each press of the key first brings the tidepool window to the front, or, if there is none, opens it at once from the last refresh's layout (with tabs for the profiles iTerm2 has already loaded), and the console says `tidepool: opened N tab(s) from the last layout`. Then it runs the same `tidepool iterm` command as the last terminal run (its `--config`, `--display-name`, `--tidepool-command` and so on, and its `PATH`; run `iterm` in a terminal once to change them), waits up to 10 seconds for iTerm2 to load the new profiles, then applies the layout: it finds the window tidepool opened (the one with the most tidepool tabs) or opens a new one if there is none, opens a tab for each session that has none, and puts tabs into tab groups named by the full group path (`sandy`, `sandy/ui`; nested groups sit beside their parent, since iTerm2's API cannot nest them). You can nest groups by hand and the script keeps that; a group you rename is treated as missing and recreated. Existing tabs are never reopened, closed or reconnected; the one exception is a tab that the same press opened from the last layout for a session that has since ended, which is closed (`tidepool: closed N tab(s) for sessions that have ended`). New tabs show the placeholder; nothing attaches until you press Enter (or, with `attach = select`, until you switch to the tab). The refresh output (`wrote N profiles ...`, `opened N tab(s) ...`) appears in Scripts > Manage > Console.
 
 - A second press while a refresh is running is skipped (`a refresh is already running; this one is skipped`).
 - Only one `tidepool iterm` writes at a time, whether from the key, a terminal or both: the later one says `another refresh is running; waiting for it to finish`, then does its own full refresh. The lock is the file `tidepool.lock` beside the state folder; it is released when the run ends, so delete nothing.
@@ -285,11 +293,12 @@ The profiles run this for you. You can also run it by hand, in a terminal:
 ```sh
 tidepool attach -- HOST WORKSPACE
 tidepool attach --placeholder --name NAME --started-at 2026-12-01T08:00:00Z --attached-clients 1 -- HOST WORKSPACE
+tidepool attach --placeholder --on-select --name NAME -- HOST WORKSPACE
 ```
 
 `HOST` is an alias from your config file. `WORKSPACE` is the full workspace path, which is `workspace_path` in `tidepool list --json`; the short path `list` prints (`~/dev/sandy`) would be expanded to your Mac's home, not the host's. tidepool runs `ssh -t HOST sandy --attach --workspace WORKSPACE` (sandy by its full path, `~/.local/bin/sandy` unless the config says otherwise), or sandy directly for a `local = yes` host.
 
-`--placeholder` first shows the session name, host, workspace, start time (your local time) and attached clients, taken only from `--name`, `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting. This is what an iTerm2 profile shows when you open it:
+`--placeholder` first shows the session name, host, workspace, start time (your local time) and attached clients, taken only from `--name`, `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting. With `--on-select` the placeholder also connects when the terminal reports that it gained focus (iTerm2 does when the tab is selected), and its last line says `Attaches when you switch to this tab; press Enter to attach now, or Ctrl-D to leave.` The warning is shown but does not stop the attach. Ctrl-C and closing the tab still leave. This is what an iTerm2 profile shows when you open it:
 
 ```console
 $ tidepool attach --placeholder --name 'sandy @ host-a' --started-at 2026-12-08T09:30:00Z --attached-clients 1 -- host-a /home/user/dev/sandy
@@ -365,7 +374,7 @@ If the group already matches the path, the file is not changed. Placing a sessio
 
 ## The last attach wins
 
-Sandy allows one attached client per session, and the last attach wins. So **opening a session from tidepool displaces any client already attached to it**, such as a terminal you left open: pressing Enter in a tidepool tab, or running `tidepool attach`, does it. There is no mirroring and no confirmation beyond the Enter at the placeholder. The displaced client is detached; the session keeps running.
+Sandy allows one attached client per session, and the last attach wins. So **opening a session from tidepool displaces any client already attached to it**, such as a terminal you left open: pressing Enter in a tidepool tab, or running `tidepool attach`, does it. There is no mirroring and no confirmation beyond the Enter at the placeholder. With `attach = select` there is not even that: switching to a tab is enough to displace another client. The placeholder still shows the warning, but there is no chance to back out. The displaced client is detached; the session keeps running.
 
 tidepool shows when a client is attached, from the last time it asked:
 
@@ -386,6 +395,7 @@ Each host problem is one stderr line that starts with the host alias and a kind.
 - `sandy-not-found` (`sandy not found at PATH (exit 127): ...`): no sandy at the configured path; set `sandy = ...` for that host.
 - `sandy-failed` (`sandy exited with status N: ...`): sandy exited non-zero; its error output (such as the bash 5 advice on a Mac) is in the message.
 - `Docker is not reachable on this host; its sessions are unknown`: sandy answered but cannot reach Docker, so the host lists no sessions. For a remote Mac, Docker's command may not be on the `PATH` of a non-interactive SSH command; for the local host, start Docker.
+- `attach = select` attaches nothing: in iTerm2, Settings > Advanced > "Apps may turn on Focus Reporting" must be Yes. The tab shown when the window opens does not attach by itself; press Enter in it, or switch away and back.
 - The iTerm2 alert titled "tidepool refresh failed" gives the reason. Run `tidepool iterm` in a terminal to see the same message.
 - tidepool tabs have a light background (or another font or colours) unlike your usual terminal: tidepool's profiles are built on iTerm2's default profile, the one starred in Settings > Profiles. Make your usual profile the default (Other Actions > Set as Default) and restart iTerm2, or name it as `parent_profile` in `[iterm]` and run `tidepool iterm` again.
 - A host that answers in a terminal but not from the key, or `[sandy] Docker is not installed or not in PATH.` in a tab for this Mac: iTerm2 runs the script and the profiles with its own environment. tidepool gives them the `PATH` of your last terminal `tidepool iterm`, so run that again in a terminal. Your SSH agent is not carried; see checks T13 and T14 in `docs/MAC-CHECKS.md`.

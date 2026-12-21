@@ -667,6 +667,86 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 
 **If not:** Record the console and the titles.
 
+### T22. Opening the window with attach = select
+
+**Source:** 18.M1
+
+**Run:**
+
+1. On a copy of the config (`TIDEPOOL_CONFIG=COPY`), add `attach = select` under `[iterm]`; run `TIDEPOOL_CONFIG=COPY tidepool iterm` in a terminal.
+2. Close the tidepool window, then press the refresh key, so the tabs open anew.
+
+**Expect:** The window opens. Normally no tab attaches: every tab shows its placeholder, whose last line is `Attaches when you switch to this tab; press Enter to attach now, or Ctrl-D to leave.` At most the one tab that is shown attaches. `tidepool list` in a terminal shows no client count increased, except, possibly, that tab's.
+
+**If not:** Record which tabs attached, and your iTerm2 version.
+
+### T23. Selecting a tab attaches it
+
+**Source:** 18.M2
+
+**Run:**
+
+1. With the setup of T22, click another tab's title.
+2. Click a different tab, then click the tab that was shown when the window opened.
+
+**Expect:** The tab you click attaches within about a second, with no Enter. The tab that was shown at open attaches too when you switch back to it.
+
+**If not:** Check that Settings > Advanced > "Apps may turn on Focus Reporting" is Yes, and record it.
+
+### T24. Back to an attached tab
+
+**Source:** 18.M3
+
+**Run:**
+
+1. In an attached tab, type a few characters at the agent's prompt without pressing Enter.
+2. Click another tab, then click back.
+
+**Expect:** The prompt shows only what you typed. No `[I`, `[O` or blank line was added.
+
+**If not:** Record what appeared.
+
+### T25. Switching apps
+
+**Source:** 18.M4
+
+**Run:**
+
+1. With a placeholder tab shown, Cmd-Tab to another app and back.
+2. With an attached tab shown, do the same.
+
+**Expect:** Only the tab that is shown can attach (the placeholder one does, on return). No other tab attaches (check the counts with `tidepool list`).
+
+**If not:** Record which tabs attached.
+
+### T26. Displacing a client
+
+**Source:** 18.M5
+
+**Run:**
+
+1. Attach to a session in a separate terminal: `tidepool attach -- ALIAS WORKSPACE`.
+2. Press the refresh key.
+3. Click that session's tab.
+
+**Expect:** The placeholder shows `clients    1 !` and the warning, then attaches without Enter. The other terminal is detached (`tidepool attach` there exits 3 or reconnects, as in A3).
+
+**If not:** Record both terminals.
+
+### T27. attach = enter is unchanged
+
+**Source:** 18.M6
+
+**Run:**
+
+1. Remove the `attach` key (or set `attach = enter`), run `tidepool iterm`, close the tidepool window and press the refresh key.
+2. Click tabs and switch apps.
+3. Run `grep -c on-select ~/Library/Application\ Support/iTerm2/DynamicProfiles/tidepool.json`.
+
+**Expect:** Nothing attaches until you press Enter in a tab. `[I` and `[O` never appear in a placeholder. The `grep` prints `0`.
+
+**If not:** Record what attached and what appeared.
+
 ## File windows
 
 ### F1. Open a file from a session in VS Code
@@ -1038,6 +1118,12 @@ At the first question of the last command press Ctrl-D.
 | T19 | |
 | T20 | |
 | T21 | |
+| T22 | |
+| T23 | |
+| T24 | |
+| T25 | |
+| T26 | |
+| T27 | |
 | F1 | |
 | F2 | |
 | F3 | |

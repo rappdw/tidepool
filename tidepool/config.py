@@ -33,6 +33,9 @@ _HOST_SECTION = re.compile(r"host[ \t]+(\S+)[ \t]*")
 _GROUP_SECTION = re.compile(r"group[ \t]+(\S+)[ \t]*")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
+ATTACH_MODES = ("enter", "select")
+DEFAULT_ATTACH = "enter"
+
 
 class ConfigError(Exception):
     def __init__(self, path: str, problem: str) -> None:
@@ -52,6 +55,7 @@ class Config:
     ungrouped_group: str = DEFAULT_UNGROUPED
     activity_poll: int = DEFAULT_ACTIVITY_POLL
     max_document_mb: int = DEFAULT_MAX_DOCUMENT_MB
+    attach: str = DEFAULT_ATTACH
 
     def host(self, alias: str) -> Optional[Host]:
         for h in self.hosts:
@@ -200,11 +204,12 @@ def parse_config(text: str, path: str) -> Config:
     ungrouped_group = None
     activity_poll = DEFAULT_ACTIVITY_POLL
     max_document_mb = DEFAULT_MAX_DOCUMENT_MB
+    attach = DEFAULT_ATTACH
     for name in p.sections():
         items = p[name]
         if name == "iterm":
             for key in items:
-                if key not in ("parent_profile", "ungrouped_group", "activity_poll"):
+                if key not in ("parent_profile", "ungrouped_group", "activity_poll", "attach"):
                     raise ConfigError(path, f"[iterm]: unknown key {key}")
             if "parent_profile" in items:
                 parent_profile = items["parent_profile"].strip()
@@ -238,6 +243,15 @@ def parse_config(text: str, path: str) -> Config:
                         f"{ACTIVITY_POLL_MAX}, not {raw!r}",
                     )
                 activity_poll = n
+            if "attach" in items:
+                raw = items["attach"]
+                if raw not in ATTACH_MODES:
+                    raise ConfigError(
+                        path,
+                        "[iterm]: attach must be enter or select, "
+                        f"not {raw!r}",
+                    )
+                attach = raw
             continue
         if name == "open":
             for key in items:
@@ -364,4 +378,5 @@ def parse_config(text: str, path: str) -> Config:
         ungrouped_group=effective,
         activity_poll=activity_poll,
         max_document_mb=max_document_mb,
+        attach=attach,
     )
