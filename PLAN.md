@@ -490,17 +490,17 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 
 ## Step 20: `tidepool restart`
 
-**Parked** until sandy publishes the contracts (sandy 2.16.0, rappdw/sandy#702 items 5-7). Before it is set to `todo`, the operator records them in `docs/SANDY-CONTRACTS.md` as read from sandy's spec at that release (`--print-schema` `cli_flags` and how options are listed, `--update-sessions --dry-run --json`, `--restart --workspace P [--force]` with its exit codes and final stderr line). The list of contracts in CLAUDE.md is updated by the operator at the same time.
+**Parked** until sandy publishes the contracts (sandy 2.16.0, rappdw/sandy#702 items 5-7). Before it is set to `todo`, the operator records them in `docs/SANDY-CONTRACTS.md` as read from sandy's spec at that release (`--print-schema` `cli_flags` with `sub_options`, `--update-sessions --dry-run --json`, `--restart --workspace P --json` and its exit codes). The list of contracts in CLAUDE.md is updated by the operator at the same time.
 
 **Goal.** `tidepool restart` restarts the sessions the operator names, across hosts, as D36 says.
 
 **Decided (operator, 2026-12-22; tidepool#53 decisions 2-6).**
 - Selectors: `--all`, `--host H` (repeatable), `HOST:NAME` sessions; with none, exit 2 with a message saying how to choose, and nothing is run.
-- The plan (per host: the build, then each session with its state, and busy ones marked to be skipped) is printed, then `Restart N sessions? [y/N]`; anything but `y`/`yes` restarts nothing. `--yes` skips the question.
+- The plan (per host: the build, then each session with its current activity from `--print-state light`) is printed, then `Restart N sessions? [y/N]`; anything but `y`/`yes` restarts nothing. `--yes` skips the question.
 - Per host: support check from `cli_flags` (a host without it: reported and skipped), then the build-only command once, then `--restart` per session, one at a time. Hosts in parallel.
 - A failed required build (exit 1) skips that host's restarts, with the failing image named; `held_back` proceeds.
-- Busy (`activity` `working` or `waiting`) is skipped and reported unless `--force`, which is passed to sandy. Sandy's own exit 3 (busy at the moment of restart) is reported as skipped too.
-- One report line per session from sandy's exit code and final stderr line; one failure never stops the rest. `tidepool restart`'s own exit status is the planner's to propose (2 for usage, as elsewhere) and goes into DESIGN section 3.
+- Every named session is restarted whatever its activity; there is no busy check and no `--force` (decision 4 revised 2026-12-22; a busy check is future work, tidepool#55).
+- One report line per session from `--restart --json`'s result (`refused` means the session is still running); one failure never stops the rest. `tidepool restart`'s own exit status is the planner's to propose (2 for usage, as elsewhere) and goes into DESIGN section 3.
 - No notice is sent to agents (tidepool#55).
 
 **Build, acceptance, docs.** Written when the step is set to `todo`, against the contracts as published.
