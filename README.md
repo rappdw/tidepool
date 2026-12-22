@@ -82,7 +82,7 @@ match = sandy tidepool
   [iterm]
   activity_poll = 60
   ```
-- `attach`, in `[iterm]`: `enter` (the default) or `select`. With `enter` a tidepool tab attaches when you press Enter in it. With `select` it attaches the first time you switch to it (see "Open sessions in iTerm2"); Enter still works, and Ctrl-D still leaves. It applies to tabs opened after the next refresh. The tab that is already shown when the window opens does not attach by itself: press Enter in it, or switch away and back.
+- `attach`, in `[iterm]`: `enter` (the default) or `select`. With `enter` a tidepool tab attaches when you press Enter in it. With `select` it attaches the first time you switch to it (see "Open sessions in iTerm2"); Enter still works, and Ctrl-D still leaves. A tab whose session ended attaches again the same way (Enter, or with `select` when you switch to it). It applies to tabs opened after the next refresh. The tab that is already shown when the window opens does not attach by itself: press Enter in it, or switch away and back.
 
   ```ini
   [iterm]
@@ -253,7 +253,7 @@ When sandy reports it, a session whose agent state is known gets ` · STATE` aft
 
 Run `iterm` again, or press the key, whenever you like.
 
-- *New sessions* get a profile and, from the key, a tab. *Ended sessions*: a session sandy no longer reports loses its profile. A tab that is already open is left alone; if it was attached, tidepool says the session is gone (exit 4) and you close the tab.
+- *New sessions* get a profile and, from the key, a tab. *Ended sessions*: a session sandy no longer reports loses its profile. A tab that is already open is left alone; if it was attached it shows the `Session ended` placeholder (or, if sandy reports the session gone at once, the "no session" message and its command ends); a refresh leaves it alone, and Ctrl-D closes it.
 - *A host that does not answer* (or whose Docker is not reachable) keeps its profiles from the last good refresh, and stderr says so (`kept N sessions last seen ...`). Only hosts that answered are updated. On a first run there is nothing to keep.
 - *Names and groups* of kept sessions follow your current config.
 - A session whose workspace path has a control character or `$$` gets no profile; stderr says so.
@@ -298,7 +298,7 @@ tidepool attach --placeholder --on-select --name NAME -- HOST WORKSPACE
 
 `HOST` is an alias from your config file. `WORKSPACE` is the full workspace path, which is `workspace_path` in `tidepool list --json`; the short path `list` prints (`~/dev/sandy`) would be expanded to your Mac's home, not the host's. tidepool runs `ssh -t HOST sandy --attach --workspace WORKSPACE` (sandy by its full path, `~/.local/bin/sandy` unless the config says otherwise), or sandy directly for a `local = yes` host.
 
-`--placeholder` first shows the session name, host, workspace, start time (your local time) and attached clients, taken only from `--name`, `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting. With `--on-select` the placeholder also connects when the terminal reports that it gained focus (iTerm2 does when the tab is selected), and its last line says `Attaches when you switch to this tab; press Enter to attach now, or Ctrl-D to leave.` The warning is shown but does not stop the attach. Ctrl-C and closing the tab still leave. This is what an iTerm2 profile shows when you open it:
+`--placeholder` first shows the session name, host, workspace, start time (your local time) and attached clients, taken only from `--name`, `--started-at` and `--attached-clients` (nothing is queried), with a warning when a client is attached. Press Enter to connect; Ctrl-D, or closing the tab, leaves without connecting. With `--on-select` the placeholder also connects when the terminal reports that it gained focus (iTerm2 does when the tab is selected), and its last line says `Attaches when you switch to this tab; press Enter to attach now, or Ctrl-D to leave.` The warning is shown but does not stop the attach. Ctrl-C and closing the tab still leave. When the session ends (sandy's exit 0) the placeholder comes back with `Session ended. Press Enter to reattach, or Ctrl-D to close.` (with `--on-select`, `Session ended. Reattaches when you switch to this tab; press Enter to reattach now, or Ctrl-D to close.`), showing the details the tab was opened with; Enter reattaches once the session is running again. Pressing it (or, with `attach = select`, switching back to the tab) before then shows `No session yet. ...` and the tab stays, so you can try again after starting the session. A session you end on purpose leaves its tab open until Ctrl-D (iTerm2 then closes the tab, unless your profile keeps ended sessions open). Detaching (exit 3) still ends the command. This is what an iTerm2 profile shows when you open it:
 
 ```console
 $ tidepool attach --placeholder --name 'sandy @ host-a' --started-at 2026-12-08T09:30:00Z --attached-clients 1 -- host-a /home/user/dev/sandy
@@ -314,7 +314,7 @@ Press Enter to attach, or Ctrl-D to leave.
 ```
 
 - **Reconnecting.** If the connection drops, ssh ends (within about 45 seconds, thanks to keepalives) and tidepool says so on stderr and attaches again after 1, 2, 4, 8 and then 15 seconds between consecutive failures; a connection that held for a minute or more starts again at 1 second. There is no limit on attempts. Ctrl-C while it waits stops tidepool (exit 130). Ctrl-C while attached goes to the session.
-- **When it stops.** sandy's exit 0 (the session ended) and 3 (you detached; the session is still running) stop it, and 4 (no such session) stops it with a message that the session is gone. Anything else, including ssh's 255, retries. tidepool exits with sandy's status; 2 for a usage or configuration error, an unknown host or a relative workspace; 127 when ssh (or the local sandy) cannot be started.
+- **When it stops.** sandy's exit 0 (the session ended) and 3 (you detached; the session is still running) stop it, and 4 (no such session) stops it with a message that the session is gone. With `--placeholder`, exit 0 returns to the placeholder instead, and so does exit 4 after that; 3 and a first exit 4 still stop it. With `--placeholder` the exit status is 0 after leaving a placeholder. Anything else, including ssh's 255, retries. tidepool exits with sandy's status; 2 for a usage or configuration error, an unknown host or a relative workspace; 127 when ssh (or the local sandy) cannot be started.
 - **ssh options.** tidepool passes `ServerAliveInterval=15`, `ServerAliveCountMax=3` and `ConnectTimeout=15` on the command line, which take precedence over the same settings in `~/.ssh/config`.
 
 ## Start a session

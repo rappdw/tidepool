@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
+**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -478,7 +478,7 @@ tidepool iterm; echo "exit=$?"
 2. On the host run `sandy --stop` for it (this stops the session).
 3. Press the key.
 
-**Expect:** Its profile is gone from the Profiles menu. Its tab stays, showing `tidepool: ALIAS: no session for WORKSPACE: it has ended or was never started`. Close it.
+**Expect:** Its profile is gone from the Profiles menu. Its tab stays, showing either the `Session ended` placeholder (sandy returned 0; Ctrl-D closes it) or `tidepool: ALIAS: no session for WORKSPACE: it has ended or was never started` (returned 4 on the tab's first attach, so its command ends). Record which, then close it.
 
 ### T8. A host that does not answer
 
@@ -746,6 +746,86 @@ mv ~/.sandy/tidepool.conf.off ~/.sandy/tidepool.conf
 **Expect:** Nothing attaches until you press Enter in a tab. `[I` and `[O` never appear in a placeholder. The `grep` prints `0`.
 
 **If not:** Record what attached and what appeared.
+
+### T28. A tab stays open when its session ends
+
+**Source:** 19.M1
+
+**Run:**
+
+1. Attach a scratch session in its tidepool tab (start it with `tidepool start -- ALIAS WORKSPACE`).
+2. End it from inside, with `/exit` at the agent's prompt.
+3. Start it again (`tidepool start -- ALIAS WORKSPACE` in another terminal), attach, and this time end it with `sandy --stop` on the host.
+
+**Expect:** After (2), the tab stays open and shows `tidepool: ALIAS: the session has ended`, a blank line, the session's details and `Session ended. Press Enter to reattach, or Ctrl-D to close.` After (3), either the same, or `tidepool: ALIAS: no session for WORKSPACE: it has ended or was never started` and the tab's command ends; record which (sandy's attach returned 0 or 4).
+
+**If not:** Record the tab's last lines.
+
+### T29. Enter reattaches, also after a too-early Enter
+
+**Source:** 19.M2
+
+**Run:**
+
+1. With a tab at `Session ended`, press Enter before starting the session again.
+2. Press Enter again.
+3. Start the session (`tidepool start -- ALIAS WORKSPACE` in another terminal).
+4. Press Enter.
+
+**Expect:** (1) and (2) each show `tidepool: ALIAS: no session for WORKSPACE: ...`, a blank line, the details and `No session yet. Start it again, then press Enter to reattach, or Ctrl-D to close.`; the tab stays open. (4) attaches.
+
+**If not:** Record the tab's last lines.
+
+### T30. Ctrl-D closes the tab
+
+**Source:** 19.M3
+
+**Run:**
+
+1. At a `Session ended` placeholder, press Ctrl-D.
+2. In another ended tab at `No session yet`, press Ctrl-D.
+
+**Expect:** Each tab's command ends with nothing attached; iTerm2 closes the tab (unless your default profile keeps ended sessions open). `tidepool list` shows no client added.
+
+### T31. attach = select after a session ends
+
+**Source:** 19.M4
+
+**Run:**
+
+1. With `attach = select` as in T22, attach the scratch session by selecting its tab.
+2. End it with `/exit`.
+3. Start it again from another terminal.
+4. Click another tab, then back.
+
+**Expect:** After (2) the last line is `Session ended. Reattaches when you switch to this tab; press Enter to reattach now, or Ctrl-D to close.` and nothing attaches while you stay on the tab. (4) attaches with no Enter. No `[I` or `[O` appears in the tab.
+
+### T32. Detaching still ends the tab's command
+
+**Source:** 19.M5
+
+**Run:**
+
+1. Attach a session in its tidepool tab.
+2. Detach with sandy's tmux detach key.
+
+**Expect:** `tidepool: ALIAS: detached; the session is still running`, and the tab's command ends (no `Session ended` placeholder).
+
+### T33. Clicking an ended tab before the session is started again
+
+**Source:** 19.M6
+
+**Run:**
+
+1. With `attach = select`, attach the scratch session and end it with `/exit`.
+2. Click another tab, then click the ended tab.
+3. Do it once more.
+4. Start the session again from another terminal.
+5. Click another tab, then the ended tab.
+
+**Expect:** (2) and (3) each show `tidepool: ALIAS: no session for WORKSPACE: ...` and `No session yet. Start it again; it reattaches when you switch to this tab, or press Enter to try now, or Ctrl-D to close.`, and the tab stays open (it does not close and does not retry by itself while you stay on it). (5) attaches with no Enter.
+
+**If not:** Record the tab's last lines and whether it closed.
 
 ## File windows
 
@@ -1124,6 +1204,12 @@ At the first question of the last command press Ctrl-D.
 | T25 | |
 | T26 | |
 | T27 | |
+| T28 | |
+| T29 | |
+| T30 | |
+| T31 | |
+| T32 | |
+| T33 | |
 | F1 | |
 | F2 | |
 | F3 | |

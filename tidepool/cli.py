@@ -153,7 +153,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument(
         "--placeholder",
         action="store_true",
-        help="show the session's details and wait for Enter before connecting",
+        help="show the session's details and wait for Enter before connecting, "
+        "and again after the session ends",
     )
     a.add_argument(
         "--on-select",

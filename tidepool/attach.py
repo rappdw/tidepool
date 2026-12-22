@@ -44,6 +44,19 @@ SELECT_PROMPT = (
     "Attaches when you switch to this tab; press Enter to attach now, "
     "or Ctrl-D to leave.\n"
 )
+ENDED_PROMPT = "Session ended. Press Enter to reattach, or Ctrl-D to close.\n"
+ENDED_SELECT_PROMPT = (
+    "Session ended. Reattaches when you switch to this tab; press Enter to "
+    "reattach now, or Ctrl-D to close.\n"
+)
+NO_SESSION_PROMPT = (
+    "No session yet. Start it again, then press Enter to reattach, "
+    "or Ctrl-D to close.\n"
+)
+NO_SESSION_SELECT_PROMPT = (
+    "No session yet. Start it again; it reattaches when you switch to this tab, "
+    "or press Enter to try now, or Ctrl-D to close.\n"
+)
 
 # Events of the input parser
 ENTER, FOCUS_IN, LEAVE, DA_REPLY = "enter", "focus-in", "leave", "da-reply"
@@ -201,7 +214,10 @@ def render_placeholder(
     tz: Optional[tzinfo] = None,
     name: Optional[str] = None,
     on_select: bool = False,
+    returned: Optional[int] = None,
 ) -> str:
+    if returned not in (None, 0, 4):
+        raise ValueError(f"returned must be None, 0 or 4, not {returned!r}")
     rows = [] if name is None else [("session", printable(name))]
     rows += [
         ("host", printable(alias)),
@@ -213,8 +229,24 @@ def render_placeholder(
     out += "\n"
     if attached_clients is not None and attached_clients > 0:
         out += LEGEND + "\n\n"
-    out += SELECT_PROMPT if on_select else ENTER_PROMPT
+    if returned is None:
+        out += SELECT_PROMPT if on_select else ENTER_PROMPT
+    elif returned == 0:
+        out += ENDED_SELECT_PROMPT if on_select else ENDED_PROMPT
+    else:
+        out += NO_SESSION_SELECT_PROMPT if on_select else NO_SESSION_PROMPT
     return out
+
+
+def discard_input(fd: int) -> None:
+    """Throw away input queued on the terminal fd. Never raises."""
+    if termios is None:
+        return
+    try:
+        if os.isatty(fd):
+            termios.tcflush(fd, termios.TCIFLUSH)
+    except (OSError, ValueError, termios.error):
+        pass
 
 
 def wait_for_enter(fd: int = 0) -> bool:
@@ -386,6 +418,22 @@ def resolve_executable(
     return path, None
 
 
+def _wait_at_placeholder(on_select: bool, stdin_fd: int, out: TextIO) -> Optional[bool]:
+    """True to connect, False to leave, None if hung up (the hang-up is not
+    re-raised here; the terminal is restored)."""
+    if not on_select:
+        return wait_for_enter(stdin_fd)
+    previous = signal.signal(signal.SIGHUP, _raise_hangup)
+    try:
+        return wait_for_select(stdin_fd, out)
+    except _Hangup:
+        return None
+    finally:
+        signal.signal(
+            signal.SIGHUP, previous if previous is not None else signal.SIG_DFL
+        )
+
+
 def run_attach(
     host: Host,
     workspace: str,
@@ -409,39 +457,41 @@ def run_attach(
         err.write(str(problem) + "\n")
         err.flush()
         return LAUNCH_FAILED
-    if placeholder:
-        select_mode = on_select
+    if not placeholder:
+        return attach_loop(
+            host, workspace, lambda: run_attempt(argv, exe, environ), err=err
+        )
+    returned: Optional[int] = None  # None, or the status (0 or 4) that brought us back
+    ended_once = False  # an attach in this command has ended with exit 0
+    while True:
+        if returned is not None:
+            discard_input(stdin_fd)
         out.write(
-            render_placeholder(
+            ("\n" if returned is not None else "")
+            + render_placeholder(
                 host.alias,
                 workspace,
                 started_at,
                 attached_clients,
                 name=name,
-                on_select=select_mode,
+                on_select=on_select,
+                returned=returned,
             )
         )
         out.flush()
-        if select_mode:
-            hung_up = False
-            previous = signal.signal(signal.SIGHUP, _raise_hangup)
-            try:
-                go = wait_for_select(stdin_fd, out)
-            except _Hangup:
-                hung_up = True
-            finally:
-                signal.signal(
-                    signal.SIGHUP, previous if previous is not None else signal.SIG_DFL
-                )
-            if hung_up:
-                # The terminal is already restored; die of SIGHUP as enter mode does.
-                signal.signal(signal.SIGHUP, signal.SIG_DFL)
-                os.kill(os.getpid(), signal.SIGHUP)
-                return 129
-            if not go:
-                return 0
-        elif not wait_for_enter(stdin_fd):
+        go = _wait_at_placeholder(on_select, stdin_fd, out)
+        if go is None:
+            # The terminal is already restored; die of SIGHUP as enter mode does.
+            signal.signal(signal.SIGHUP, signal.SIG_DFL)
+            os.kill(os.getpid(), signal.SIGHUP)
+            return 129
+        if not go:
             return 0
-    return attach_loop(
-        host, workspace, lambda: run_attempt(argv, exe, environ), err=err
-    )
+        rc = attach_loop(
+            host, workspace, lambda: run_attempt(argv, exe, environ), err=err
+        )
+        if rc == 0:
+            ended_once = True
+        elif not (rc == 4 and ended_once):
+            return rc
+        returned = rc
