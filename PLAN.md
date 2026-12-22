@@ -24,10 +24,13 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 16 | Remote documents open as read-only copies | 15 | done |
 | 17 | `tidepool upgrade` | 16 | done |
 | 18 | Attach on tab select | 17 | done |
+| 19 | Tabs stay open when a session ends | 18 | todo |
+| 20 | `tidepool restart` | 19 | parked |
+| 21 | Tabs reattach after `tidepool restart` | 20 | parked |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
-Status is `todo` or `done`. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
+Status is `todo`, `done` or `parked`. Steps 20 and 21 are parked until sandy publishes `--restart`, the build-only `--json` and their `cli_flags` entries (sandy 2.16.0, rappdw/sandy#702); the operator sets them to `todo` then. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
 
 ## Loop settings
 
@@ -460,3 +463,56 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - The option is refused without `--placeholder`.
 - The existing tests pass unchanged except where this brief names a change.
 - **Mac checks:** with `attach = select` and a refresh: (1) opening the tidepool window attaches at most the one tab shown, and the planner's finding says which; (2) clicking another tab's title attaches it within a second, with no Enter; (3) clicking back to an attached tab sends nothing to the session (the agent's prompt is unchanged); (4) switching to another app and back does not attach any tab other than the one shown; (5) a session with another client attached shows the warning and attaches anyway; (6) with `attach = enter`, nothing attaches until Enter, as before.
+
+## Step 19: Tabs stay open when a session ends
+
+**Goal.** A tab whose session ends returns to a placeholder from which Enter reattaches, instead of closing (D37, first half). Needs nothing new from sandy.
+
+**Decided (operator, 2026-12-22).**
+- Only in placeholder mode (`tidepool attach --placeholder`, what every tab runs). Plain `tidepool attach` is unchanged.
+- On sandy's exit 0 (the session ended), the placeholder shows again with the line `Session ended. Press Enter to reattach, or Ctrl-D to close.` (the wording may be refined; it must say both keys). Enter attaches again through the same retry loop; Ctrl-D or end of input leaves with exit 0; closing the tab still ends tidepool (SIGHUP).
+- With `--on-select`, the returned placeholder behaves as in D35 (focus-in also attaches), with all of step 18's terminal handling: focus reporting off before the child runs and on every exit path, the fence, settings restored.
+- It repeats: every later exit 0 returns to the placeholder again.
+- Exit 3 (detached) and 4 (gone) are unchanged: the tab's command ends, as today.
+- The returned placeholder does not query sandy; the session details it shows are the ones from the command line, as before.
+
+**Build.** `tidepool/attach.py` (the placeholder and loop), tests on a pseudo-terminal or fake stdin as step 18's, docs.
+
+**Docs.** README (what a tab does when its session ends; that a session ended on purpose leaves its tab open until Ctrl-D), DESIGN 3.3 (`--placeholder` and the exit-status line: `0` after leaving the placeholder), MAC-CHECKS.
+
+**Acceptance.**
+- Placeholder mode, fake sandy or ssh exiting 0: the placeholder text appears again with the "Session ended" line; Enter runs the fake again (two runs in all); a second exit 0 returns again (three runs after two Enters); Ctrl-D then leaves with exit 0 and runs nothing more.
+- The same with `--on-select`: a focus-in report after the first exit 0 attaches again; focus reporting is turned on again for the returned placeholder and off before each child runs and on exit; terminal settings are restored on every path.
+- Fake exiting 3, then 4: the command ends with that status after one run, with no returned placeholder.
+- Without `--placeholder`, exit 0 ends the command after one run, as before.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac checks:** (1) in an attached tab, end the session (`/exit` in the agent, or sandy `--stop` on the host): the tab shows "Session ended" and stays open; (2) start the session again on the host, press Enter: it attaches; (3) Ctrl-D closes the tab; (4) with `attach = select`, after the session ends and is started again, switching away and back attaches; (5) detaching (exit 3) still ends the tab's command.
+
+## Step 20: `tidepool restart`
+
+**Parked** until sandy publishes the contracts (sandy 2.16.0, rappdw/sandy#702 items 5-7). Before it is set to `todo`, the operator records them in `docs/SANDY-CONTRACTS.md` as read from sandy's spec at that release (`--print-schema` `cli_flags` and how options are listed, `--update-sessions --dry-run --json`, `--restart --workspace P [--force]` with its exit codes and final stderr line). The list of contracts in CLAUDE.md is updated by the operator at the same time.
+
+**Goal.** `tidepool restart` restarts the sessions the operator names, across hosts, as D36 says.
+
+**Decided (operator, 2026-12-22; tidepool#53 decisions 2-6).**
+- Selectors: `--all`, `--host H` (repeatable), `HOST:NAME` sessions; with none, exit 2 with a message saying how to choose, and nothing is run.
+- The plan (per host: the build, then each session with its state, and busy ones marked to be skipped) is printed, then `Restart N sessions? [y/N]`; anything but `y`/`yes` restarts nothing. `--yes` skips the question.
+- Per host: support check from `cli_flags` (a host without it: reported and skipped), then the build-only command once, then `--restart` per session, one at a time. Hosts in parallel.
+- A failed required build (exit 1) skips that host's restarts, with the failing image named; `held_back` proceeds.
+- Busy (`activity` `working` or `waiting`) is skipped and reported unless `--force`, which is passed to sandy. Sandy's own exit 3 (busy at the moment of restart) is reported as skipped too.
+- One report line per session from sandy's exit code and final stderr line; one failure never stops the rest. `tidepool restart`'s own exit status is the planner's to propose (2 for usage, as elsewhere) and goes into DESIGN section 3.
+- No notice is sent to agents (tidepool#55).
+
+**Build, acceptance, docs.** Written when the step is set to `todo`, against the contracts as published.
+
+## Step 21: Tabs reattach after `tidepool restart`
+
+**Parked** with step 20.
+
+**Goal.** After `tidepool restart` restarts a session, its open tab reattaches by itself (D37, second half).
+
+**Decided (operator, 2026-12-22; tidepool#53 decision 7).**
+- `tidepool restart` leaves a short-lived marker on the Mac for each session it restarts (keyed by host and name, with an expiry). It lives in tidepool's own per-user state, never under `~/.sandy` (only `tidepool.conf` is there, D20).
+- `tidepool attach --placeholder`, getting exit 0 with a live marker for its session, consumes the marker, says it is waiting for the restart, and reattaches through the retry loop for at most about 3 minutes; after that, or without a marker, it falls back to step 19's placeholder.
+
+**Build, acceptance, docs.** Written when the step is set to `todo`.
