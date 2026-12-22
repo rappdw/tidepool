@@ -27,10 +27,11 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 19 | Tabs stay open when a session ends | 18 | todo |
 | 20 | `tidepool restart` | 19 | parked |
 | 21 | Tabs reattach after `tidepool restart` | 20 | parked |
+| 22 | `tidepool restore` | 20 | parked |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
-Status is `todo`, `done` or `parked`. Steps 20 and 21 are parked until sandy publishes `--restart`, the build-only `--json` and their `cli_flags` entries (sandy 2.16.0, rappdw/sandy#702); the operator sets them to `todo` then. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
+Status is `todo`, `done` or `parked`. Steps 20 and 21 are parked until sandy publishes `--restart`, the build-only `--json` and their `cli_flags` entries (sandy 2.16.0, rappdw/sandy#702); step 22 until it publishes `--restore-sessions` (sandy step 25, rappdw/sandy#732). The operator sets them to `todo` then. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
 
 ## Loop settings
 
@@ -516,3 +517,18 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - `tidepool attach --placeholder`, getting exit 0 with a live marker for its session, consumes the marker, says it is waiting for the restart, and reattaches through the retry loop for at most about 3 minutes; after that, or without a marker, it falls back to step 19's placeholder.
 
 **Build, acceptance, docs.** Written when the step is set to `todo`.
+
+## Step 22: `tidepool restore`
+
+**Parked** until sandy publishes `--restore-sessions` (sandy 2.16.0, step 25, rappdw/sandy#732). Before it is set to `todo`, the operator records it in `docs/SANDY-CONTRACTS.md` as read from sandy's spec at that release (`--restore-sessions [--dry-run] [--yes] [--json]`, its `--json` envelope and results, exit codes, its `cli_flags` entry and `sub_options`).
+
+**Goal.** `tidepool restore` puts sessions back on the hosts the operator names, after a reboot, as D38 says.
+
+**Decided (operator, 2026-12-22; tidepool#53 decision 9).**
+- Selectors `--all` or `--host H` (repeatable); with none, exit 2 with a message saying how to choose, and nothing is run.
+- Per named host, `--restore-sessions --dry-run --json`; the combined plan (per host: restore, take over, already running, skipped with reason) is printed, then a `[y/N]` question; `--yes` skips it.
+- Then `--restore-sessions --yes --json` on the hosts in parallel; one report line per session from its result; one host's failure never stops the rest; a refresh of the tidepool window at the end.
+- Support from `cli_flags`; a host without it is reported and skipped. Built the same way as step 20 (shared code where it fits).
+- No preparation of a planned reboot (tidepool#55).
+
+**Build, acceptance, docs.** Written when the step is set to `todo`, against the contract as published.
