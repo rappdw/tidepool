@@ -31,13 +31,7 @@ Status is `todo` or `done`. A step inserted later takes a letter suffix (`07a`) 
 
 ## Loop settings
 
-| Setting | Value |
-|---|---|
-| Integration branch | `build` |
-| CI | required |
-| Round cap | 4 failed verify rounds, then stop and ask |
-
-`CI: required` means a step's pull request is merged only after every workflow run for its head commit has passed. Set it to `none` only if the operator decides to merge on the verifier's verdict alone.
+The loop's settings (integration branch, CI, gate, read-only paths and the rest) are in `STEP-LOOP.md`, read by the `step-loop` plugin's `/step-loop:step`. Its round cap is the plugin's: four failed verify rounds, then stop and ask.
 
 ## The count
 

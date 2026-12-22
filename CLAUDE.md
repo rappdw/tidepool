@@ -2,7 +2,7 @@
 
 `tidepool` shows every running sandy session across all of Dan's hosts in one place and gets you into any of them in one step. Sandy is a launcher that runs a coding agent in a Docker container, with a tmux session inside. The first front end is iTerm2: tidepool writes one iTerm2 profile per session, listed in a left-hand tab bar. Opening a profile reattaches to the session and keeps reattaching across network drops.
 
-`docs/DESIGN.md` is the contract. `PLAN.md` is the build plan. It is built one step at a time by the `/step` loop in `.claude/`.
+`docs/DESIGN.md` is the contract. `PLAN.md` is the build plan. It is built one step at a time by the `step-loop` plugin's `/step-loop:step`, with this repository's settings in `STEP-LOOP.md`.
 
 ## Before anything else
 
@@ -14,12 +14,12 @@
 ## Commands
 
 - The gate: `make check`. It must pass before and after every step.
-- The build loop: `/step` (the next ready step, then the one after), or `/step NN --one`.
+- The build loop: `/step-loop:step` (the next ready step, then the one after), or `/step-loop:step NN --one`. `/step-loop:dark on` when the operator is away.
 
 ## The one rule: tidepool is a consumer of sandy
 
 - **Use only sandy's published contracts:** `sandy --print-state light` (JSON), `sandy --print-version`, `sandy --attach --workspace PATH` with its exit codes, and `sandy --start --workspace PATH` with its exit codes (D28). Nothing else under `~/.sandy` is stable. Never read sandbox directories, labels or files directly, and never copy code out of sandy.
-- **Missing data is negotiated with sandy** (`docs/DESIGN.md` D2). If tidepool needs something sandy doesn't publish, propose a generic addition to sandy's contracts and use it only once sandy publishes it. Do not scrape it some other way. Sandy accepts only fields that would make sense to an unrelated second consumer, so describe the need without naming tidepool's internals. Inside the `/step` loop the negotiation is not done by a step: the step stops and brings the need to the operator, who negotiates it (or asks a session to) with sandy's maintainers.
+- **Missing data is negotiated with sandy** (`docs/DESIGN.md` D2). If tidepool needs something sandy doesn't publish, propose a generic addition to sandy's contracts and use it only once sandy publishes it. Do not scrape it some other way. Sandy accepts only fields that would make sense to an unrelated second consumer, so describe the need without naming tidepool's internals. Inside the build loop the negotiation is not done by a step: the step stops and brings the need to the operator, who negotiates it (or asks a session to) with sandy's maintainers.
 - **tidepool's own config file is `${SANDY_HOME:-$HOME/.sandy}/tidepool.conf`** (D20). That is the only path under sandy's home tidepool touches, and only on the machine running tidepool.
 - **Sandy stays single-host.** All multi-host logic (host lists, SSH, merging, reconnecting) lives here.
 
@@ -55,11 +55,11 @@
 - **Timestamps are stored and emitted in UTC** (ISO-8601 with `Z`); only renderers convert them, for display (D15).
 - **Parse sandy's output strictly.** Check `schema_version`, ignore unknown fields, treat `null` as unknown, and refuse an unknown schema version with a clear message.
 - **Keep docs in step with behaviour:** README for users, `docs/DESIGN.md` for decisions. Record a changed decision there with its reason (operator-approved changes to section 2 only).
-- **Commits and pushes** happen only through the `/step` loop or when Dan asks.
+- **Commits and pushes** happen only through the build loop or when Dan asks.
 
 ## What a step may not touch
 
-- `.claude/`: the build loop. It does not change itself.
+- `.claude/` and `STEP-LOOP.md`: the build loop's settings. The loop does not change itself.
 - `.github/`: a workflow change is written as a patch file beside the step's plan and applied by the operator.
 - `main`: only the operator moves it. Steps merge into `build` through pull requests.
 - Any other repository or remote (including `rappdw/sandy`), and anything outward: no release, no upload, no issue, no message to anyone but the operator.
