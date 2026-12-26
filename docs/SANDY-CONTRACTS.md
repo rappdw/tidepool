@@ -1,6 +1,6 @@
 # The sandy contracts tidepool uses
 
-Read from sandy's `SPEC_INTROSPECTION.md` and `SPECIFICATION.md` at sandy `2.12.1-dev` (introspection `schema_version` 4), on 2026-12-07; re-read at sandy `main` `e6564970`, 2026-12-07. Sandy's spec is the authority: when in doubt, re-read it there (`https://github.com/rappdw/sandy`) rather than trusting this summary.
+Read from sandy's `SPEC_INTROSPECTION.md` and `SPECIFICATION.md` at sandy `2.12.1-dev` (introspection `schema_version` 4), on 2026-12-07; re-read at sandy `main` `e6564970`, 2026-12-07. Section 4 was read at sandy `v2.16.0` (`b994cd26`) on 2026-12-24 and is unchanged at `v2.17.0` (`046382bf`), checked 2026-12-26. Sandy's spec is the authority: when in doubt, re-read it there (`https://github.com/rappdw/sandy`) rather than trusting this summary.
 
 Nothing outside this file is stable. In particular, tidepool never reads `~/.sandy` directly.
 
@@ -147,9 +147,99 @@ Interrupting the client (Ctrl-C, closing the tab) leaves whatever already starte
 
 One JSON document with `schema_version`, `version`, `commit` and `full_version`. It is a cheap reachability and version probe. `sandy --version` prints exactly `sandy <full_version>` and is understood by every sandy version.
 
+## 4. Since sandy 2.16.0: restart and restore (D36, D38)
+
+Published in sandy 2.16.0 (released 2026-12-24, tag `v2.16.0`, `b994cd26`; `schema_version` stays 4). Read 2026-12-24 from `SPEC_INTROSPECTION.md` (the `cli_flags[].sub_options` note, "Daemon exit codes", and the sections `--update-sessions --json`, `--restart --json` and `--restore-sessions --json`), `SPECIFICATION.md` section 1 (the `--restart`, `--update-sessions` and `--restore-sessions` rows), and `docs/guide/daemon.md`, all at `v2.16.0`. Sandy's issues: #728 (`sub_options`), #729 (`--update-sessions --json`), #730 (`--restart`), #732 (`--restore-sessions`).
+
+All three commands below are used only over a plain `ssh HOST CMD` (no TTY): none of them asks a question when called as shown here, and every child sandy runs reads `/dev/null`, so no approval is ever answered.
+
+All three print the same envelope under `--json`: stdout is exactly one line, written last, holding one document, `{"schema_version":4,"results":[...]}`; every text line goes to stderr and is not a contract. `reason` in every result is printable ASCII for a person, and **its wording is not a contract**: show it, never branch on it. Every `result` list is closed, and **a `result` tidepool does not know is treated as `failed` or worse**. A failure before the command starts (an unknown argument, no reachable Docker) prints no document and exits `1`. So tidepool reads the exit status and the document together: a document present means read its results; no document means the command was refused, and the stderr tail is the reason.
+
+### 4.1 Support: `sandy --print-schema`, `cli_flags[].sub_options` (#728)
+
+`sandy --print-schema` writes exactly one JSON document to stdout and nothing to stderr, under the same stream contract as `--print-state` (section 1; the honest bound about shell start-up output applies). It works without Docker. tidepool reads only `schema_version` (4) and `cli_flags`.
+
+Every `cli_flags` entry has `name` and, since 2.16.0, `sub_options`: an array of the long flag names that command accepts, sorted, without duplicates or the entry's own name, `[]` when it takes none. Sandy says to **detect a sub-option by membership, never by version.** An entry without `sub_options` comes from a sandy before 2.16.0, which is unknown, not "none".
+
+What tidepool requires, per host:
+
+| Command | `cli_flags` entry | must list in `sub_options` |
+|---|---|---|
+| `tidepool restart`, the build | `--update-sessions` | `--dry-run`, `--json` |
+| `tidepool restart`, each session | `--restart` | `--json`, `--workspace` |
+| `tidepool restore` | `--restore-sessions` | `--dry-run`, `--json`, `--yes` |
+
+A missing entry, a missing `sub_options`, or a sub-option not listed means the host does not support that command: it is reported and skipped (D36, D38). tidepool does not fall back to the description's "Sub-options:" prose, which sandy offers for older versions, because every command above is new in 2.16.0.
+
+### 4.2 The build: `sandy --update-sessions --dry-run --json` (#729)
+
+Refreshes the images of every daemon session on the host, once per recorded agent set, and **never stops or starts a session** under `--dry-run`. Builds of the same image by two sandy processes run once (single-flight, #727), so the per-session `--restart` that follows finds the image fresh.
+
+```json
+{"schema_version":4,"results":[
+ {"image":"sandy-base","sessions":[{"session":"web-1a2b3c4d","workspace":"/home/u/a"}],"result":"current","reason":"up to date"},
+ {"image":"sandy-codex","sessions":[{"session":"cli-9c0d1e2f","workspace":"/home/u/c"}],"result":"failed","reason":"build failed (docker build exit 17) and no previous image exists"}]}
+```
+
+(abridged from sandy's example; emitted as one line.)
+
+- One entry per image and outcome. `image` is an image name or `null` (unknown). **The same image can appear in more than one entry**: never key `results` on `image` alone.
+- `sessions`: `{"session", "workspace"}` pairs (`workspace` may be `null`, unknown), sorted by `session`; the sessions that image serves.
+- `result`: `built`, `current`, `held_back` (an optional rebuild did not happen or failed; the existing image was kept), `failed` (a required build failed), `skipped` (the session's workspace is missing or refused).
+- `results: []` when the host has no daemon session.
+- Exit `1` when any required build failed (also under `--dry-run`), else `0`; `held_back` and `skipped` do not change it.
+
+D36: a `failed` entry skips that host's restarts, naming the image; `held_back` does not stop them. (`--restart` also builds before stopping and refuses, exit `6`, if a required build fails, so a session is never stopped onto an image that will not build either way.)
+
+### 4.3 Each session: `sandy --restart --workspace PATH --json` (#730)
+
+Restarts one daemon session with the agent selection it recorded at launch, without `--new`, so the conversation resumes. Before anything is stopped it finds the daemon container, checks the workspace, builds the image (`--build-only`), and runs the approval report pass; a failure there refuses with the session still running. Then `--stop`, a wait of up to 30 seconds for the supervisor to finish, and `--start`. Pass an absolute workspace path, as for `--start`.
+
+**No busy check and no `--force`:** sandy does not ask whether the agent is working, and a stop loses whatever lives outside the bind mounts (the container's `/tmp`, processes, unsaved buffers). Files in the workspace and the sandbox's agent home survive.
+
+```json
+{"schema_version":4,"results":[{"session":"web-1a2b3c4d","workspace":"/home/u/web","result":"restarted","reason":"restarted"}]}
+```
+
+`results` has exactly one element:
+
+- `session`: the container's session label, or the sandbox name sandy computes for the workspace; `null` only when the workspace does not exist and no container names it.
+- `workspace`: the canonical workspace path, or the argument as given when the directory is gone. Never `null`.
+- `result` and exit status:
+
+| `result` | Exit | Meaning |
+|---|---|---|
+| `restarted` | `0` | stopped and started |
+| `no_session` | `4` | no daemon container for the workspace |
+| `refused` | `6` | a check before the stop failed (workspace missing or refused, a required build failed, approvals pending or not checkable); **the session is still running** |
+| `failed` | `--stop`'s or `--start`'s own code | `--stop` failed (`5`; `--start` not run), or `--start` failed (`1`, `6`, `7`, `8`, `9` with section 2a's meanings; the session is stopped, except after `9`, where the container is left running) |
+| (no document) | `1` | refused before the command started |
+
+`1` is ambiguous on its own (a refusal before the start, or `--start`'s own `1`): the document tells them apart.
+
+### 4.4 Restore: `sandy --restore-sessions --dry-run --json`, then `--yes --json` (#732)
+
+Starts again the sessions that `sandy --stop-all` recorded, and takes over every daemon container that has no live supervisor (what Docker leaves after a reboot or a Docker restart). **`--restore-sessions` must be the first argument.** Off a terminal a run that would start something needs `--yes` (else exit `1`, no document, nothing changed); `--dry-run` does not.
+
+The record (`$SANDY_HOME/stopped-sessions`) is private to sandy and **not** part of the contract: tidepool never reads it.
+
+Classification, per session: **restore** (a recorded session with no daemon container: `--start` with the recorded agents), **take over** (a daemon container without a live supervisor, recorded or not: `--restart --workspace W --json`), **already running** (a recorded session whose container has a live supervisor; nothing is done), **skip** (workspace missing or refused, a required build failed, an approval pending or not checkable, or a take-over `--restart` refused). A supervised container the record does not list appears nowhere. It never answers an approval, and a take-over is a stop (no busy check).
+
+```json
+{"schema_version":4,"results":[{"session":"web-1a2b3c4d","workspace":"/home/u/web","result":"restored","reason":"restored"},{"session":"api-5e6f7a8b","workspace":"/home/u/api","result":"taken_over","reason":"taken over"},{"session":"old-3a4b5c6d","workspace":"/home/u/old","result":"skipped","reason":"workspace missing"}]}
+```
+
+- One element per session, in processing order; `[]` when there was nothing to do.
+- `session`: a name, or `null` (unknown). `workspace`: a path, `null` only for the `failed` object of an unreadable record.
+- `result` in a run: `restored`, `taken_over`, `already_running`, `skipped`, `failed`.
+- **`result` under `--dry-run --json`** is a planned value: `restore`, `take_over`, `already_running`, `skip`. Three differ from the outcome values, so a plan is never read as an outcome; `already_running` means the same in both. Nothing is built, started, stopped or rewritten.
+- An unreadable record gives one `{"session":null,"workspace":null,"result":"failed","reason":"stopped-sessions could not be read: <cause>"}`, and a malformed line `{"session":null,...,"result":"failed","reason":"unreadable record line N"}`; these come first, in a plan and in a run, and unsupervised containers are still taken over.
+- Exit, with a document: `0` when every session ended running (`restored`, `taken_over`, `already_running`) or there was nothing to do; **`1` when any `skipped` or `failed` result is present**. Under `--dry-run`, `1` only when a `failed` object is present. So exit `1` with a document is a per-session report, not a host failure.
+
 ## Not contracts
 
-- Anything under `~/.sandy` other than through the commands above.
+- Anything under `~/.sandy` other than through the commands above, including `$SANDY_HOME/stopped-sessions` and the build locks.
 - Container names, Docker labels, and sandy's tmux socket or session layout inside the container.
-- `--stop` is out of scope for tidepool (D28 covers starting only).
+- The wording of any `reason`, and every text line on stderr, including `--restart`'s last line, `restart: <reason>`.
+- `--stop`, `--stop-all` and `--update-sessions` without `--dry-run` are out of scope for tidepool: it starts sessions (D28), restarts them one by one (D36) and restores them (D38), and never stops one for good.
 - `sandy --approvals` is published but not used: `--start` runs on a terminal, so the gates are answered there.
