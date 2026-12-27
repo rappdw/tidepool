@@ -25,13 +25,13 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 17 | `tidepool upgrade` | 16 | done |
 | 18 | Attach on tab select | 17 | done |
 | 19 | Tabs stay open when a session ends | 18 | done |
-| 20 | `tidepool restart` | 19 | parked |
-| 21 | Tabs reattach after `tidepool restart` | 20 | parked |
-| 22 | `tidepool restore` | 20 | parked |
+| 20 | `tidepool restart` | 19 | todo |
+| 21 | Tabs reattach after `tidepool restart` | 20 | todo |
+| 22 | `tidepool restore` | 20 | todo |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.
 
-Status is `todo`, `done` or `parked`. Steps 20 and 21 are parked until sandy publishes `--restart`, the build-only `--json` and their `cli_flags` entries (sandy 2.16.0, rappdw/sandy#702); step 22 until it publishes `--restore-sessions` (sandy step 25, rappdw/sandy#732). The operator sets them to `todo` then. A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
+Status is `todo`, `done` or `parked` (set when a step needs the operator; the operator sets it back to `todo`). A step inserted later takes a letter suffix (`07a`) so existing numbers never move. Only the operator adds a row.
 
 ## Loop settings
 
@@ -491,7 +491,7 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 
 ## Step 20: `tidepool restart`
 
-**Parked** until sandy publishes the contracts (sandy 2.16.0, rappdw/sandy#702 items 5-7). Before it is set to `todo`, the operator records them in `docs/SANDY-CONTRACTS.md` as read from sandy's spec at that release (`--print-schema` `cli_flags` with `sub_options`, `--update-sessions --dry-run --json`, `--restart --workspace P --json` and its exit codes). The list of contracts in CLAUDE.md is updated by the operator at the same time.
+**Unparked 2026-12-27.** Sandy 2.16.0 published the contracts, recorded in `docs/SANDY-CONTRACTS.md` section 4 (read at `v2.16.0`, unchanged at `v2.17.0`) and in CLAUDE.md's contract list (#60).
 
 **Goal.** `tidepool restart` restarts the sessions the operator names, across hosts, as D36 says.
 
@@ -504,11 +504,28 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - One report line per session from `--restart --json`'s result (`refused` means the session is still running); one failure never stops the rest. `tidepool restart`'s own exit status is the planner's to propose (2 for usage, as elsewhere) and goes into DESIGN section 3.
 - No notice is sent to agents (tidepool#55).
 
-**Build, acceptance, docs.** Written when the step is set to `todo`, against the contracts as published.
+**Decided (operator, 2026-12-27).** Without a terminal and without `--yes`, `tidepool restart` runs nothing and exits 2, saying to pass `--yes` (as `tidepool start` refuses without a terminal).
+
+**Contracts.** `docs/SANDY-CONTRACTS.md` section 4: 4.1 support, 4.2 the build, 4.3 `--restart`. Nothing else from sandy; the activity in the plan comes from `--print-state light`, as today.
+
+**Build.** A `tidepool restart` subcommand (`tidepool/cli.py`) and a module for the work (`tidepool/restart.py`). Remote calls are built through `hosts.py` (`sandy_argv`, `remote_command`) as `start` and `gather` build theirs: a local host runs sandy directly, a remote one over plain `ssh` (no `-t`; section 4 says none of these commands asks a question). Code step 22 can share (selectors, the support check, the confirmation, per-host parallel runs, a strict reader for the `{"schema_version":4,"results":[...]}` envelope) goes where step 22 can reuse it. Tests use fake ssh and sandy executables and recorded documents under `tests/fixtures/restart/`.
+
+**Docs.** README (what `tidepool restart` does; that a stop loses whatever lives outside the bind mounts; that there is no busy check), DESIGN section 3 (the command, its output and its exit status), MAC-CHECKS.
+
+**Acceptance.**
+- No selector: exit 2, with a message naming `--all`, `--host H` and `HOST:NAME`, and no host is contacted. An unknown host, or a `HOST:NAME` that names no running daemon session: exit 2, nothing run.
+- The plan lists, per host, the build and then each session with its activity (unknown shown as unknown), and asks `Restart N sessions? [y/N]`. Any answer but `y`/`yes`, or end of input, runs nothing (no `--update-sessions`, no `--restart`). `--yes` runs without asking. Without a terminal and without `--yes`: nothing run, exit 2.
+- Support is read from `--print-schema` by membership (4.1). A host whose `cli_flags` lacks `--update-sessions` with `--dry-run` and `--json`, or `--restart` with `--json` and `--workspace`, or whose entries have no `sub_options`, is reported as not supporting restart and skipped; the other hosts go on. An unknown `schema_version` is refused for that host with a clear message.
+- Per host the build runs exactly once (`--update-sessions --dry-run --json`), before any `--restart`, however many of its sessions are named. A `failed` entry skips that host's restarts, naming the image and its reason; `held_back`, `current`, `built` and `skipped` do not. A build that prints no document is a host failure (its stderr tail shown), and that host's restarts are skipped.
+- `--restart --workspace PATH --json` runs once per named session, one at a time on a host, with the session's absolute workspace path; two hosts' sessions run concurrently (shown with fakes that record start and end times).
+- One report line per session from the document's `result`: `restarted`, `no_session`, `refused` (said to be still running), `failed` with sandy's exit status. `reason` is shown, never parsed. An unknown `result` is reported as failed. Exit `1` with no document is reported as refused before starting. One session's failure never stops the rest.
+- Exit status as the plan proposes for DESIGN section 3: `2` for usage, and a distinct status when any host or session did not restart.
+- No test runs real ssh, sandy or Docker. The existing tests pass unchanged except where this brief names a change.
+- **Mac checks:** (1) `tidepool restart` with no selector refuses; (2) `tidepool restart HOST:NAME` on a running session shows the plan with its activity and asks, and `n` changes nothing; (3) `y` restarts it: the report says restarted and the session is back in `tidepool list`; (4) `--host H --yes` restarts every session on H after one build; (5) a host on a sandy older than 2.16.0 is reported as not supporting restart.
 
 ## Step 21: Tabs reattach after `tidepool restart`
 
-**Parked** with step 20.
+**Unparked 2026-12-27** with step 20.
 
 **Goal.** After `tidepool restart` restarts a session, its open tab reattaches by itself (D37, second half).
 
@@ -516,11 +533,25 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - `tidepool restart` leaves a short-lived marker on the Mac for each session it restarts (keyed by host and name, with an expiry). It lives in tidepool's own per-user state, never under `~/.sandy` (only `tidepool.conf` is there, D20).
 - `tidepool attach --placeholder`, getting exit 0 with a live marker for its session, consumes the marker, says it is waiting for the restart, and reattaches through the retry loop for at most about 3 minutes; after that, or without a marker, it falls back to step 19's placeholder.
 
-**Build, acceptance, docs.** Written when the step is set to `todo`.
+**Decided (operator, 2026-12-27).** `tidepool restart` writes the marker before each `--restart` (the tab sees exit 0 during the restart, before the result is known) and removes it when the result is `refused` or `no_session`, where the session was never stopped, so a session ended by hand soon after does not wait for a restart that is not coming.
+
+**Build.** In `tidepool/restart.py`, the marker for each session (keyed by host and sandbox name, with an expiry) in tidepool's own per-user state directory, never under `~/.sandy`. In `tidepool/attach.py`, placeholder mode reads and consumes it. Tests as step 19's (fake stdin and a pseudo-terminal), with the state directory in a temporary folder.
+
+**Docs.** README (a tab reattaches by itself after `tidepool restart`), DESIGN 3.3 and the `tidepool restart` section (where the marker lives, its expiry, that it is private to tidepool), MAC-CHECKS.
+
+**Acceptance.**
+- `tidepool restart` writes a marker for a session before its `--restart` runs and removes it after a `refused` or `no_session` result; markers live only under tidepool's state directory (a test with `HOME` pointed at a temporary folder finds nothing written elsewhere, `~/.sandy` included).
+- Placeholder mode, a fake exiting 0 with a live marker for its host and name: the marker is consumed, a line says it is waiting for the restart, and the retry loop reattaches without Enter; a fake that then exits 3 ends the command with 3.
+- No marker, an expired one, or one for another host or name: step 19's "Session ended" placeholder, unchanged.
+- The wait is bounded (about 3 minutes, a constant the tests can shorten); past it, the "Session ended" placeholder. Ctrl-C during the wait behaves as Ctrl-C while waiting does today.
+- A marker is used once: a second exit 0 in the same tab returns to the placeholder.
+- An unreadable or malformed marker is ignored (step 19's behaviour) and never stops the attach.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac checks:** (1) with a session open in a tab, `tidepool restart HOST:NAME --yes` from another terminal: the tab says it is waiting and reattaches by itself; (2) ending the session another way (`/exit`) still shows "Session ended"; (3) the same with `attach = select`.
 
 ## Step 22: `tidepool restore`
 
-**Parked** until sandy publishes `--restore-sessions` (sandy 2.16.0, step 25, rappdw/sandy#732). Before it is set to `todo`, the operator records it in `docs/SANDY-CONTRACTS.md` as read from sandy's spec at that release (`--restore-sessions [--dry-run] [--yes] [--json]`, its `--json` envelope and results, exit codes, its `cli_flags` entry and `sub_options`).
+**Unparked 2026-12-27.** `--restore-sessions` is recorded in `docs/SANDY-CONTRACTS.md` section 4.4 (#60).
 
 **Goal.** `tidepool restore` puts sessions back on the hosts the operator names, after a reboot, as D38 says.
 
@@ -531,4 +562,22 @@ It is written on one line. `rounds` counts verify rounds. `stops` lists each sto
 - Support from `cli_flags`; a host without it is reported and skipped. Built the same way as step 20 (shared code where it fits).
 - No preparation of a planned reboot (tidepool#55).
 
-**Build, acceptance, docs.** Written when the step is set to `todo`, against the contract as published.
+**Decided (operator, 2026-12-27).** `HOST:NAME` is refused (exit 2): sandy's restore works per host.
+
+**Contracts.** `docs/SANDY-CONTRACTS.md` 4.1 support and 4.4 `--restore-sessions`. `--restore-sessions` is the first argument; the record it reads is sandy's and is never read by tidepool.
+
+**Build.** A `tidepool restore` subcommand, sharing step 20's selectors (hosts only), support check, confirmation, parallel runs and envelope reader. At the end, the refresh `tidepool iterm` performs, so tabs appear for restored sessions. Tests with fakes and recorded documents under `tests/fixtures/restore/`.
+
+**Docs.** README (what restore does after a reboot; a take-over is a stop; approvals are never answered), DESIGN section 3 (the command, output, exit status), MAC-CHECKS.
+
+**Acceptance.**
+- No selector: exit 2, with a message naming `--all` and `--host H`, nothing run. `HOST:NAME`: exit 2, nothing run.
+- Support: a host whose `--restore-sessions` entry lacks `--dry-run`, `--json` or `--yes` in `sub_options` is reported and skipped.
+- Per host `--restore-sessions --dry-run --json` (first argument); the combined plan shows each session as restore, take over, already running or skip, with sandy's reason, and `failed` objects (an unreadable record) as such; then `[y/N]`, and anything but yes runs nothing more. `--yes` skips the question. Without a terminal and without `--yes`: nothing run, exit 2.
+- A plan's values are never read as outcomes, and an unknown planned or outcome value is reported as failed.
+- Then `--restore-sessions --yes --json` on the hosts in parallel; one report line per session (`restored`, `taken_over`, `already_running`, `skipped`, `failed`, with `reason`). Exit `1` with a document is a per-session report, not a host failure; no document is a refusal, shown with its stderr tail. One host's failure never stops the rest.
+- A host whose plan has nothing to do is reported as such and not run again.
+- The tidepool window is refreshed once at the end, after every host has finished.
+- Exit status as the plan proposes for DESIGN section 3, in line with step 20's.
+- The existing tests pass unchanged except where this brief names a change.
+- **Mac checks:** (1) on a host, `sandy --stop-all --yes`, then `tidepool restore --host H`: the plan lists the sessions as restore and asks; `y` brings them back and their tabs appear; (2) after a host reboot, `tidepool restore --host H` shows take-overs; (3) a host on a sandy older than 2.16.0 is reported as not supporting restore.
