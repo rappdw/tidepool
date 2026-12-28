@@ -26,7 +26,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 18 | Attach on tab select | 17 | done |
 | 19 | Tabs stay open when a session ends | 18 | done |
 | 20 | `tidepool restart` | 19 | done |
-| 21 | Tabs reattach after `tidepool restart` | 20 | todo |
+| 21 | Tabs reattach after `tidepool restart` | 20 | done |
 | 22 | `tidepool restore` | 20 | todo |
 
 Live status (D22, D31) is step 14. sandy has not published the field yet (rappdw/sandy#685); the step builds against its proposed shape, detected by presence.

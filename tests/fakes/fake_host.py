@@ -75,7 +75,22 @@ def pick(scn, role, alias, hosts):
     return entry, n
 
 
+def folder_files(path):
+    """NAME -> text of every regular file in ``path``; {} when it is missing."""
+    files = {}
+    if os.path.isdir(path):
+        for name in sorted(os.listdir(path)):
+            full = os.path.join(path, name)
+            if os.path.isfile(full):
+                with open(full, "rb") as f:
+                    files[name] = f.read().decode("utf-8", "replace")
+    return files
+
+
 def run_scenario(scn, role):
+    if "log_dir" in scn:
+        log({"role": role, "log_dir": scn["log_dir"],
+             "files": folder_files(scn["log_dir"])})
     if "ask" in scn:
         sys.stdout.write(scn["ask"])
         sys.stdout.flush()

@@ -14,11 +14,12 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from datetime import tzinfo
+from datetime import datetime, timezone, tzinfo
 from typing import Callable, Mapping, Optional, Sequence, TextIO, Tuple
 
 from tidepool.hosts import ATTACH_SSH_OPTIONS, Host, attach_args, sandy_argv
 from tidepool.listing import LEGEND, format_clients, format_started, printable
+from tidepool.restartmark import consume_marker
 
 try:  # POSIX only; the attach wrapper is not used elsewhere
     import termios
@@ -32,6 +33,8 @@ FIRST_DELAY = 1.0
 MAX_DELAY = 15.0
 RESET_AFTER = 60.0
 LAUNCH_FAILED = 127
+RESTART_WAIT = 180.0  # seconds a tab waits for a restarted session
+RESTART_POLL = 2.0  # seconds between attaches that found no session, while waiting
 
 FOCUS_ON = "\x1b[?1004h"
 FOCUS_OFF = "\x1b[?1004l"
@@ -123,6 +126,28 @@ def retry_message(host: Host, returncode: int, delay: float) -> str:
     )
 
 
+def wait_text(seconds: float) -> str:
+    if seconds >= 60 and seconds % 60 == 0:
+        minutes = int(seconds // 60)
+        return f"{minutes} minute{'' if minutes == 1 else 's'}"
+    return f"{seconds:g} s"
+
+
+def restart_wait_message(host: Host, seconds: float) -> str:
+    return (
+        f"tidepool: {printable(host.alias)}: tidepool restart is restarting this "
+        f"session; waiting up to {wait_text(seconds)} for it to come back "
+        "(Ctrl-C to stop)"
+    )
+
+
+def restart_timeout_message(host: Host, seconds: float) -> str:
+    return (
+        f"tidepool: {printable(host.alias)}: the session did not come back within "
+        f"{wait_text(seconds)}"
+    )
+
+
 def launch_failure_message(host: Host, executable: str, error: OSError) -> str:
     a = printable(host.alias)
     if isinstance(error, FileNotFoundError):
@@ -183,9 +208,18 @@ def attach_loop(
     err: TextIO,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    wait_for_session: float = 0.0,
+    poll: Optional[float] = None,
+    before_attempt: Optional[Callable[[], None]] = None,
 ) -> int:
+    """Attach until sandy says to stop, retrying other failures. With
+    ``wait_for_session`` above 0, "no session" (exit 4) is retried silently every
+    ``poll`` seconds (None: ``RESTART_POLL``) for that long."""
     streak = 0
+    deadline = clock() + wait_for_session if wait_for_session > 0 else None
     while True:
+        if before_attempt is not None:
+            before_attempt()
         began = clock()
         try:
             rc = attempt()
@@ -195,6 +229,14 @@ def attach_loop(
             return LAUNCH_FAILED
         elapsed = clock() - began
         d = decide(rc)
+        if d.action == GONE and deadline is not None:
+            if clock() < deadline:
+                streak = 0
+                sleep(RESTART_POLL if poll is None else poll)
+                continue
+            err.write(restart_timeout_message(host, wait_for_session) + "\n")
+            err.flush()
+            return d.exit_status  # type: ignore[return-value]
         if d.action != RETRY:
             err.write(stop_message(host, workspace, d) + "\n")
             err.flush()
@@ -447,6 +489,9 @@ def run_attach(
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
     stdin_fd: int = 0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    now: Optional[Callable[[], datetime]] = None,
 ) -> int:
     environ = os.environ if env is None else env
     argv = sandy_argv(
@@ -459,8 +504,20 @@ def run_attach(
         return LAUNCH_FAILED
     if not placeholder:
         return attach_loop(
-            host, workspace, lambda: run_attempt(argv, exe, environ), err=err
+            host,
+            workspace,
+            lambda: run_attempt(argv, exe, environ),
+            err=err,
+            sleep=sleep,
+            clock=clock,
         )
+    wall = now if now is not None else lambda: datetime.now(timezone.utc)
+    last_start = [wall()]  # when the latest attempt began
+
+    def attempt() -> int:
+        last_start[0] = wall()
+        return run_attempt(argv, exe, environ)
+
     returned: Optional[int] = None  # None, or the status (0 or 4) that brought us back
     ended_once = False  # an attach in this command has ended with exit 0
     while True:
@@ -487,11 +544,27 @@ def run_attach(
             return 129
         if not go:
             return 0
-        rc = attach_loop(
-            host, workspace, lambda: run_attempt(argv, exe, environ), err=err
-        )
-        if rc == 0:
+        rc = attach_loop(host, workspace, attempt, err=err, sleep=sleep, clock=clock)
+        while rc == 0:
             ended_once = True
-        elif not (rc == 4 and ended_once):
+            # A marker written while this attach ran: tidepool restart ended it.
+            if not consume_marker(
+                environ, host.alias, workspace, wall(), since=last_start[0]
+            ):
+                break
+            discard_input(stdin_fd)
+            err.write(restart_wait_message(host, RESTART_WAIT) + "\n")
+            err.flush()
+            rc = attach_loop(
+                host,
+                workspace,
+                attempt,
+                err=err,
+                sleep=sleep,
+                clock=clock,
+                wait_for_session=RESTART_WAIT,
+                before_attempt=lambda: discard_input(stdin_fd),
+            )
+        if not (rc == 0 or (rc == 4 and ended_once)):
             return rc
         returned = rc
