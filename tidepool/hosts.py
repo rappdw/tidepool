@@ -54,6 +54,15 @@ def restart_args(workspace: str) -> List[str]:
     return ["--restart", "--workspace", workspace, "--json"]
 
 
+def restore_plan_args() -> List[str]:
+    # sandy dispatches --restore-sessions only when it is the first argument
+    return ["--restore-sessions", "--dry-run", "--json"]
+
+
+def restore_run_args() -> List[str]:
+    return ["--restore-sessions", "--yes", "--json"]
+
+
 @dataclass(frozen=True)
 class Host:
     alias: str

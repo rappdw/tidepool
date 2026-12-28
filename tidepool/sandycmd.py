@@ -1,17 +1,23 @@
 """What the commands that change sessions on a host share (docs/DESIGN.md 3.10).
 
 Selectors, running a sandy command on a host, reading its ``--json`` envelope,
-the support check and the question. ``restart`` uses it; ``restore`` will too.
+the support check, the question and the per-host parallel runs. ``restart`` and
+``restore`` use it.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import (
-    Any, Callable, FrozenSet, List, Mapping, Optional, Sequence, TextIO, Tuple,
+    Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, TextIO,
+    Tuple, TypeVar,
 )
 
 from tidepool import gather
@@ -22,6 +28,17 @@ from tidepool.printstate import NotJSONError, _load
 
 SUPPORTED_SCHEMA_VERSION = 4
 TAIL_LINES = 3
+T = TypeVar("T")
+
+# The messages of a command that works on whole hosts only (no HOST:NAME).
+_HOSTS_ONLY = {
+    "restore": (
+        "restore: say which hosts to restore: --all (every configured host) or "
+        "--host H (it may repeat); nothing was restored",
+        "restore: {name}: restore works on whole hosts, not single sessions; "
+        "use --host {alias} (or --all); nothing was restored",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -44,7 +61,21 @@ def parse_selection(
     names: Sequence[str],
     *,
     command: str,
+    allow_names: bool = True,
 ) -> Selection:
+    """``allow_names`` False: the command takes hosts only, and any HOST:NAME
+    is refused before anything else is checked."""
+    if not allow_names:
+        if command not in _HOSTS_ONLY:
+            raise ValueError(f"no hosts-only messages for {command!r}")
+        no_selector, named = _HOSTS_ONLY[command]
+        if names:
+            alias = names[0].partition(":")[0]
+            raise SelectionError(
+                named.format(name=printable(names[0]), alias=printable(alias))
+            )
+        if not all_hosts and not host_opts:
+            raise SelectionError(no_selector)
     if not all_hosts and not host_opts and not names:
         raise SelectionError(
             f"{command}: say which sessions to {command}: --all (every session "
@@ -253,3 +284,96 @@ def ask_yes(
         out.flush()
         return None
     return answer.strip().lower() in ("y", "yes")
+
+
+def probe_hosts(
+    hosts: Sequence[Host],
+    one: Callable[[Host, "gather._Tracker"], T],
+    on_error: Callable[[Host, Exception], T],
+) -> Dict[str, T]:
+    """``one`` for every host, in parallel, by alias. An exception in it becomes
+    ``on_error``'s value; Ctrl-C kills the children and is re-raised."""
+    tracker = gather._Tracker()
+
+    def safe(host: Host) -> T:
+        try:
+            return one(host, tracker)
+        except Exception as e:  # one host's bug must not hide the others
+            return on_error(host, e)
+
+    executor = ThreadPoolExecutor(max_workers=max(1, len(hosts)))
+    try:
+        futures = [executor.submit(safe, h) for h in hosts]
+        return {h.alias: f.result() for h, f in zip(hosts, futures)}
+    except KeyboardInterrupt:
+        tracker.kill_all()
+        raise
+    finally:
+        executor.shutdown(wait=True)
+
+
+class Reporter:
+    """What the jobs of ``run_hosts`` write through, one whole text at a time."""
+
+    def __init__(self, out: TextIO, err: TextIO) -> None:
+        self._out = out
+        self._err = err
+        self._lock = threading.Lock()
+        self.interrupts = 0
+
+    def say(self, text: str, to_err: bool = False) -> None:
+        stream = self._err if to_err else self._out
+        with self._lock:
+            try:
+                stream.write(text + "\n")
+                stream.flush()
+            except (OSError, ValueError):
+                pass  # output gone: a command under way must still finish
+
+    def stopped(self) -> bool:
+        """Has Ctrl-C been pressed?"""
+        return self.interrupts > 0
+
+
+def run_hosts(
+    jobs: Sequence[Callable[[Reporter, "gather._Tracker"], None]],
+    *,
+    out: TextIO,
+    err: TextIO,
+    first: str,
+    second: str,
+) -> bool:
+    """One thread per job. The first Ctrl-C writes ``first`` and is otherwise
+    left to the jobs (``reporter.stopped()``); the second writes ``second`` and
+    kills their children. Returns whether Ctrl-C was pressed."""
+    tracker = gather._Tracker()
+    reporter = Reporter(out, err)
+
+    def on_interrupt(signum: int, frame: Any) -> None:
+        reporter.interrupts += 1  # acted on below, outside the handler
+
+    previous = signal.signal(signal.SIGINT, on_interrupt)
+    try:
+        threads = [
+            threading.Thread(target=job, args=(reporter, tracker)) for job in jobs
+        ]
+        for t in threads:
+            t.start()
+        told = 0
+        while True:
+            alive = any(t.is_alive() for t in threads)
+            if reporter.interrupts >= 1 and told == 0:
+                told = 1
+                reporter.say(first, True)
+            if reporter.interrupts >= 2 and told == 1:
+                told = 2
+                reporter.say(second, True)
+                tracker.kill_all()
+            if not alive:
+                break
+            time.sleep(0.05)
+        for t in threads:
+            t.join()
+    finally:
+        signal.signal(signal.SIGINT, previous)
+    return reporter.stopped()

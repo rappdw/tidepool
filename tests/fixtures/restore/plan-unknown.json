@@ -1,0 +1,1 @@
+{"schema_version": 4, "results": [{"session": "web-1a2b3c4d", "workspace": "/home/user/dev/web", "result": "restore", "reason": "restore"}, {"session": "api-5e6f7a8b", "workspace": "/home/user/dev/api", "result": "migrate", "reason": "migrate"}]}

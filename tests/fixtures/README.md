@@ -125,3 +125,25 @@ Step 20, `tidepool restart` (`tests/test_sandycmd.py`, `tests/test_restart*.py`)
 | `build-empty.json` | `results: []`. |
 | `restart-restarted.json`, `restart-no-session.json`, `restart-refused.json`, `restart-failed.json`, `restart-unknown.json` | `--restart --json`: one result each (`restarted`, `no_session`, `refused`, `failed`, `rebooted`). |
 | `restart-two.json` | Two results (unreadable for one workspace). |
+
+## restore/
+
+Step 22, `tidepool restore` (`tests/test_restore*.py`). Spec-derived from sandy `v2.16.0` (identical at `v2.17.0`; `docs/SANDY-CONTRACTS.md` sections 4.1 and 4.4), not real output; placeholders only. Each file is one line. `restart/schema-2.16.json`, `schema-2.15.json`, `schema-label-new-no-subopts.json`, `schema-v5.json` and `state-host-a.json` are reused.
+
+| File | Content |
+|---|---|
+| `schema-no-yes.json`, `schema-no-dry-run.json`, `schema-no-json.json` | As `restart/schema-2.16.json`, with `--restore-sessions` lacking that one sub-option. |
+| `plan-mixed.json` | `--restore-sessions --dry-run --json`: a `failed` record object, `restore`, `take_over`, `already_running`, `skip`. |
+| `plan-two.json` | Two `restore`. |
+| `plan-empty.json` | `results: []`. |
+| `plan-already.json` | One `already_running`. |
+| `plan-skip-only.json` | One `skip`. |
+| `plan-outcome-value.json` | One `restored` (an outcome value in a plan). |
+| `plan-unknown.json` | One `restore` and one `migrate`. |
+| `plan-bad-entry.json` | `results: [42]`. |
+| `run-mixed.json` | `--restore-sessions --yes --json`: the record object, `restored`, `taken_over`, `already_running`, `skipped`. |
+| `run-two.json` | Two `restored`. |
+| `run-skipped.json` | `restored` and `skipped` (`approval pending: dockerfile`). |
+| `run-planned-value.json` | One `restore` (a plan value in a run). |
+| `run-unknown.json` | One `resurrected`. |
+| `run-empty.json` | `results: []`. |

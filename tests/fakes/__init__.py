@@ -14,6 +14,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 FAKE_HOST = HERE / "fake_host.py"
+FAKE_OSASCRIPT = HERE / "fake_osascript.py"
 FIXTURES = ROOT / "tests" / "fixtures"
 
 
@@ -71,6 +72,12 @@ class FakeHosts:
             path.chmod(0o644)
         (self.hosts_dir / "_local.sandy.json").write_text(json.dumps(scenario))
         return path
+
+    def add_osascript(self, stdout="sent\n", exit=0, sleep=0):
+        _write_exec(self.bin_dir / "osascript", "#!/bin/sh\nexec %s %s \"$@\"\n" % (
+            shlex.quote(sys.executable), shlex.quote(str(FAKE_OSASCRIPT))))
+        (self.hosts_dir / "_osascript.json").write_text(
+            json.dumps({"stdout": stdout, "exit": exit, "sleep": sleep}))
 
     def env(self, **extra):
         env = {
