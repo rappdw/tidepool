@@ -25,7 +25,7 @@ The plan `/step` runs. The design is `docs/DESIGN.md`; read it first, and the sa
 | 17 | `tidepool upgrade` | 16 | done |
 | 18 | Attach on tab select | 17 | done |
 | 19 | Tabs stay open when a session ends | 18 | done |
-| 20 | `tidepool restart` | 19 | todo |
+| 20 | `tidepool restart` | 19 | done |
 | 21 | Tabs reattach after `tidepool restart` | 20 | todo |
 | 22 | `tidepool restore` | 20 | todo |
 

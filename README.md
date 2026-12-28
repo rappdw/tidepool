@@ -6,7 +6,7 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-tidepool runs on your Mac and uses your own SSH configuration and keys. It needs only SSH access and sandy on each host; nothing is installed on the hosts. It can start a session for you (`tidepool start`) but never stops one.
+tidepool runs on your Mac and uses your own SSH configuration and keys. It needs only SSH access and sandy on each host; nothing is installed on the hosts. It can start a session for you (`tidepool start`) and restart sessions you name (`tidepool restart`), but never stops one for good.
 
 **Read [The last attach wins](#the-last-attach-wins) before you open a session you are using elsewhere.**
 
@@ -372,6 +372,39 @@ If the group already matches the path, the file is not changed. Placing a sessio
 
 **In iTerm2**, the key bound to `tidepool_new()` opens a tab in the tidepool window that runs `tidepool start` and asks the same questions, including the workspace list. Run `tidepool iterm` once after updating (it records the start command in the tab layout) and copy the script again, as in step 3 above. When the start succeeds, the tab closes by itself and a refresh gives the new session its own tab, in its group. When it fails, the tab stays open with the output so you can read it, and the script console says why.
 
+## Restart sessions
+
+`tidepool restart` restarts sessions on your hosts, for example to pick up a new agent release, after building each host's images once:
+
+```sh
+tidepool restart host-a:web
+tidepool restart --host host-a
+tidepool restart --all --yes
+```
+
+The usage is `tidepool restart [--config PATH] [--yes] [--all] [--host H]... [--] [HOST:NAME ...]`; put the sessions last. You must say which sessions:
+
+- `HOST:NAME` is one session. `NAME` is its sandbox name, or what its tab title shows after `HOST:` (with the default names, the workspace folder: `host-a:web`). It may repeat.
+- `--host H` is every running session on that host. It may repeat, and may be combined with `HOST:NAME`.
+- `--all` is every running session on every configured host. It cannot be combined with the others.
+
+tidepool asks each host what it supports and which sessions are running, and prints a plan: per host the build, then each session with its workspace, its activity (`activity unknown` when sandy does not say) and whether a client is attached; and each host that cannot take part, with the reason. Then it asks `Restart N sessions? [y/N]`; only `y` or `yes` goes on. `--yes` skips the question. Without a terminal and without `--yes`, nothing is run.
+
+**What a restart does.** Each session is stopped and started again with the agents it was started with, and the conversation resumes. Its workspace and agent home are kept; anything else in the container (`/tmp`, running processes, unsaved buffers) is lost. **tidepool does not check whether an agent is busy.** A tab attached to a restarted session shows "Session ended"; press Enter in it to reattach.
+
+**The build.** Each host is asked once to build its images (`sandy --update-sessions --dry-run --json`), which refreshes the images of every daemon session on that host, not only the ones you named, and stops or starts nothing. If a required build fails, no session on that host is restarted. Then the sessions on a host are restarted one at a time (`sandy --restart --workspace PATH --json`), hosts in parallel, with one line for each result. One failure does not stop the rest. A first build can take many minutes; tidepool waits.
+
+A host needs sandy 2.16.0 or later, which tidepool reads from `sandy --print-schema`; an older one is reported and skipped.
+
+**Ctrl-C** while the hosts are being asked, or at the question, leaves with nothing restarted. After the restarts have begun, the first Ctrl-C starts no further build or restart and waits for those running; a second one stops waiting, and a session that was being restarted may be left stopped (check with `tidepool list`).
+
+| Exit | Meaning |
+|---|---|
+| `0` | Every named session was restarted (or there was nothing to restart), or you answered no. |
+| `1` | A host could not take part, a build failed, or a session was not restarted. The lines above say which. |
+| `2` | Usage or configuration error, an unknown host or `HOST:NAME`, or no terminal without `--yes`. Nothing was restarted. |
+| `130` | Ctrl-C, or end of input at the question. |
+
 ## The last attach wins
 
 Sandy allows one attached client per session, and the last attach wins. So **opening a session from tidepool displaces any client already attached to it**, such as a terminal you left open: pressing Enter in a tidepool tab, or running `tidepool attach`, does it. There is no mirroring and no confirmation beyond the Enter at the placeholder. With `attach = select` there is not even that: switching to a tab is enough to displace another client. The placeholder still shows the warning, but there is no chance to back out. The displaced client is detached; the session keeps running.
@@ -402,7 +435,7 @@ Each host problem is one stderr line that starts with the host alias and a kind.
 
 ## Not planned
 
-- Stopping sessions. Use `sandy --stop` on the host.
+- Stopping sessions for good. Use `sandy --stop` on the host.
 - Moving a session between hosts. A session stays on the host that started it.
 
 ## Development

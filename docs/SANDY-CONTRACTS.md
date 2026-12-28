@@ -155,6 +155,8 @@ All three commands below are used only over a plain `ssh HOST CMD` (no TTY): non
 
 All three print the same envelope under `--json`: stdout is exactly one line, written last, holding one document, `{"schema_version":4,"results":[...]}`; every text line goes to stderr and is not a contract. `reason` in every result is printable ASCII for a person, and **its wording is not a contract**: show it, never branch on it. Every `result` list is closed, and **a `result` tidepool does not know is treated as `failed` or worse**. A failure before the command starts (an unknown argument, no reachable Docker) prints no document and exits `1`. So tidepool reads the exit status and the document together: a document present means read its results; no document means the command was refused, and the stderr tail is the reason.
 
+Used since step 20 by `tidepool restart` (DESIGN 3.10): 4.1's `--update-sessions` and `--restart` rows (`cli_flags[].name` and `.sub_options`), 4.2 and 4.3. The operator is to update sandy's consumer registration (rappdw/sandy#662) to list them.
+
 ### 4.1 Support: `sandy --print-schema`, `cli_flags[].sub_options` (#728)
 
 `sandy --print-schema` writes exactly one JSON document to stdout and nothing to stderr, under the same stream contract as `--print-state` (section 1; the honest bound about shell start-up output applies). It works without Docker. tidepool reads only `schema_version` (4) and `cli_flags`.

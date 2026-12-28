@@ -61,6 +61,8 @@ from tidepool.remotedoc import (
 )
 from tidepool.survey import survey as take_survey
 from tidepool.suggest import propose, render_suggest
+from tidepool.restart import run_restart
+from tidepool.sandycmd import SelectionError, parse_selection
 from tidepool.start import (
     GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
     choose_workspace, read_line, rules_line, run_start, workspace_problem,
@@ -212,6 +214,25 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("workspace", nargs="?", metavar="WORKSPACE",
                     help="absolute workspace path (default: ask, with a list of "
                     "the host's workspaces)")
+    rs = sub.add_parser(
+        "restart",
+        help="restart sessions on your hosts (sandy --restart), after building "
+        "their images once per host",
+        usage="tidepool restart [--config PATH] [--yes] [--all] [--host H]... "
+        "[--] [HOST:NAME ...]",
+    )
+    add_config_option(rs)
+    rs.add_argument("--yes", action="store_true", help="do not ask before restarting")
+    rs.add_argument(
+        "--all", action="store_true", dest="all_hosts",
+        help="every running daemon session on every host")
+    rs.add_argument(
+        "--host", action="append", metavar="H", dest="hosts", default=[],
+        help="every running daemon session on host H (may repeat)")
+    rs.add_argument(
+        "sessions", nargs="*", metavar="HOST:NAME",
+        help="one session: its sandbox name, or the name its tab title shows "
+        "after HOST: (may repeat)")
     gp = sub.add_parser(
         "groups",
         help="propose groups for your workspaces (--suggest) or set them up "
@@ -379,6 +400,31 @@ def _start(args: argparse.Namespace) -> int:
     if message:
         print(message, file=sys.stderr)
     return 0
+
+
+def _restart(args: argparse.Namespace) -> int:
+    path = config_path(args.config, os.environ)
+    try:
+        config = load_config(path)
+    except ConfigError as e:
+        print(f"tidepool: {e}", file=sys.stderr)
+        return 2
+    try:
+        selection = parse_selection(
+            config, args.all_hosts, args.hosts, args.sessions, command="restart")
+    except SelectionError as e:
+        print(f"tidepool: {e.message}", file=sys.stderr)
+        return 2
+    if not args.yes and not os.isatty(0):
+        print(
+            "tidepool: restart: there is no terminal to ask on; pass --yes to "
+            "restart without asking (nothing was run)",
+            file=sys.stderr,
+        )
+        return 2
+    return run_restart(
+        config, selection, yes=args.yes, readline=read_line,
+        out=sys.stdout, err=sys.stderr)
 
 
 def _groups(args: argparse.Namespace) -> int:
@@ -683,6 +729,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _open(args)
         if args.command == "start":
             return _start(args)
+        if args.command == "restart":
+            return _restart(args)
         if args.command == "groups":
             return _groups(args)
         if args.command == "upgrade":
