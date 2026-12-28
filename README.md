@@ -6,7 +6,7 @@ See every [sandy](https://github.com/rappdw/sandy) session on every machine you 
 
 Sandy runs each coding agent in its own container, with a tmux session inside. With `sandy --start` sessions running on several hosts, you end up with a terminal per session and no single view of them. tidepool asks each host which sessions are running and gives you one list. The first front end is iTerm2: one profile per session, shown in a left-hand tab bar. Opening a profile attaches to the session and reattaches by itself after a network drop, such as moving between home and work wifi.
 
-tidepool runs on your Mac and uses your own SSH configuration and keys. It needs only SSH access and sandy on each host; nothing is installed on the hosts. It can start a session for you (`tidepool start`) and restart sessions you name (`tidepool restart`), but never stops one for good.
+tidepool runs on your Mac and uses your own SSH configuration and keys. It needs only SSH access and sandy on each host; nothing is installed on the hosts. It can start a session for you (`tidepool start`), restart sessions you name (`tidepool restart`) and restore them after a reboot (`tidepool restore`), but never stops one for good.
 
 **Read [The last attach wins](#the-last-attach-wins) before you open a session you are using elsewhere.**
 
@@ -403,6 +403,42 @@ A host needs sandy 2.16.0 or later, which tidepool reads from `sandy --print-sch
 | `0` | Every named session was restarted (or there was nothing to restart), or you answered no. |
 | `1` | A host could not take part, a build failed, or a session was not restarted. The lines above say which. |
 | `2` | Usage or configuration error, an unknown host or `HOST:NAME`, or no terminal without `--yes`. Nothing was restarted. |
+| `130` | Ctrl-C, or end of input at the question. |
+
+## Restore sessions after a reboot
+
+`tidepool restore` puts sessions back on the hosts you name, after a host has rebooted (or Docker was restarted), or after you stopped every session on it with `sandy --stop-all`:
+
+```sh
+tidepool restore --host host-a
+tidepool restore --all --yes
+```
+
+The usage is `tidepool restore [--config PATH] [--yes] [--all] [--host H]...`. You must say which hosts: `--host H` (it may repeat) or `--all` (every configured host). It works on whole hosts, so `HOST:NAME` is refused.
+
+tidepool asks each host what it supports, then what it would restore (`sandy --restore-sessions --dry-run --json`), and prints one plan. Per session it says:
+
+- **restore**: a session `sandy --stop-all` recorded, with no container now. It is started with the agents it had.
+- **take over**: a session whose container has no supervisor (what Docker leaves after a reboot). It is stopped and started again.
+- **already running**: nothing is done.
+- **skip**: sandy will not start it, with sandy's reason (for example the workspace is missing).
+- **failed**: an entry sandy could not read in its record of stopped sessions. The record is sandy's; tidepool never reads it.
+
+A host that cannot take part is listed with the reason, and so is one whose plan has a value tidepool does not know: nothing is run there. Then it asks `Restore N sessions? [y/N]`; only `y` or `yes` goes on. `--yes` skips the question. Without a terminal and without `--yes`, nothing is run. Each host with something to restore then runs `sandy --restore-sessions --yes --json`, hosts in parallel, with no time limit (images may have to be built), and tidepool prints one line per session and a summary. A session the plan said to restore can still be skipped by the run, for example when its image does not build.
+
+**A take-over is a stop.** Anything outside the session's workspace and agent home (`/tmp`, running processes, unsaved buffers) is lost, and **tidepool does not check whether an agent is busy.** **Approvals are never answered:** a session waiting for one is skipped; run `tidepool start` for it to answer on a terminal. A tab attached to a session that was taken over shows "Session ended"; press Enter to reattach.
+
+**The window.** At the end iTerm2, if it is already running, is asked to refresh the tidepool window: it comes to the front and tabs open for the restored sessions. tidepool never launches iTerm2. When iTerm2 is not running or cannot be asked, `tidepool iterm` runs instead, so the profiles are current, and you press the refresh key to open the tabs. macOS may ask once whether your terminal may control iTerm2: allow it.
+
+A host needs sandy 2.16.0 or later, which tidepool reads from `sandy --print-schema`; an older one is reported and skipped.
+
+**Ctrl-C** while the hosts are being asked, or at the question, leaves with nothing restored. After the restores have begun, the first Ctrl-C waits for those running and does not refresh the window; a second one stops waiting, and a session being started or taken over may be left stopped (check with `tidepool list`).
+
+| Exit | Meaning |
+|---|---|
+| `0` | Every host took part and every session ended running (or there was nothing to restore), or you answered no. |
+| `1` | A host could not take part or did not report, or a session was skipped or failed. The lines above say which. A window refresh that fails does not change the status. |
+| `2` | Usage or configuration error, an unknown host, `HOST:NAME`, or no terminal without `--yes`. Nothing was restored. |
 | `130` | Ctrl-C, or end of input at the question. |
 
 ## The last attach wins

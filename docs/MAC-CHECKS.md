@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is), and R3, R4, R6 and R8 (`tidepool restart` of scratch sessions on a host; R7 ends one). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
+**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is), and R3, R4, R6 and R8 (`tidepool restart` of scratch sessions on a host; R7 ends one), and B2 to B4, B6 and B7 (`sandy --stop-all` or a reboot of a host, then `tidepool restore`). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -1270,6 +1270,128 @@ tidepool restart --host OLD --yes; echo $?
 
 **If not:** Report what the tab shows.
 
+## tidepool restore
+
+`SCRATCH` is as in "tidepool start". B2 to B4, B6 and B7 stop and start sessions on a host: `sandy --stop-all --yes` stops **every** session there, so run them when that is fine. Use scratch sessions (`tidepool start --no-group -- ALIAS SCRATCH`), and stop them afterwards with `sandy --stop --workspace SCRATCH` on the host.
+
+### B1. Refusals
+
+**Source:** 22.M1
+
+**Run:**
+
+```sh
+tidepool restore; echo $?
+tidepool restore ALIAS:NAME; echo $?
+```
+
+**Expect:** `tidepool: restore: say which hosts to restore: ...` naming `--all` and `--host H`, then `2`; then the `whole hosts` line suggesting `--host ALIAS`, then `2`. Nothing happens on any host.
+
+**If not:** Report the output.
+
+### B2. After stopping every session, declined
+
+**Source:** 22.M2
+
+**Run:**
+
+1. On the host, run `sandy --stop-all --yes`.
+2. On the Mac, run the commands below and answer `n` at the question.
+
+```sh
+tidepool restore --host ALIAS; echo $?
+tidepool list
+```
+
+**Expect:** `Restore plan ...`, `ALIAS: N to restore (start N, take over 0):`, a `restore:` line for each stopped session, the warning, `Restore N sessions? [y/N]`, `Nothing was restored.` and `0`. The list does not show the sessions.
+
+**If not:** Report the whole output (names and paths replaced).
+
+### B3. Restore, and the tabs appear
+
+**Source:** 22.M3
+
+**Run:**
+
+With iTerm2 running and the tidepool window open, after B2, run this and answer `y`:
+
+```sh
+tidepool restore --host ALIAS; echo $?
+tidepool list
+```
+
+**Expect:** `ALIAS: restoring N sessions...`, a `restored (...)` line per session, `Restore finished: N restored, ...`, `Asked iTerm2 to refresh ...` and `0`. The tidepool window comes to the front and has a tab per restored session within about 15 seconds. The list shows them.
+
+**If not:** Report the whole output, any macOS or iTerm2 prompt, and the script's console (Scripts > Manage > Console).
+
+### B4. After a host reboot: take-overs
+
+**Source:** 22.M4
+
+**Run:**
+
+1. With scratch sessions running on `ALIAS`, reboot the host (or restart its Docker).
+2. Run the command below and answer `y`.
+
+```sh
+tidepool restore --host ALIAS
+```
+
+**Expect:** `take over:` lines in the plan, then `taken over (...)` lines; each session's tab attaches.
+
+**If not:** Report the whole output.
+
+### B5. An older sandy
+
+**Source:** 22.M5
+
+**Run:**
+
+On a host `OLD` whose `sandy --version` is older than 2.16.0:
+
+```sh
+tidepool restore --host OLD --yes; echo $?
+```
+
+**Expect:** `OLD: skipped: does not support restore: ...`, `Nothing to restore.` and `1`. If no host has an older sandy, write `n/a`.
+
+**If not:** Report the whole output.
+
+### B6. iTerm2 not running
+
+**Source:** 22.M6
+
+**Run:**
+
+1. After `sandy --stop-all --yes` on the host, quit iTerm2.
+2. In Terminal.app run the command below.
+3. Open iTerm2 and press the refresh key.
+
+```sh
+tidepool restore --host ALIAS --yes
+```
+
+**Expect:** `iTerm2 is not running; updating the profiles with tidepool iterm instead`, `wrote N profiles ...`, the `open iTerm2 and press the refresh key` line, and **iTerm2 is not launched**. After step 3 the tabs appear.
+
+**If not:** Report the whole output and whether iTerm2 started.
+
+### B7. The script not loaded
+
+**Source:** 22.M7
+
+**Run:**
+
+1. With iTerm2 running, make sure the tidepool script is not: stop it under Scripts > Manage (or act before it has started).
+2. After `sandy --stop-all --yes` on a host with one scratch session, run the command below in another terminal.
+
+```sh
+time tidepool restore --host ALIAS --yes
+```
+
+**Expect:** Within 30 seconds of the restore finishing, `could not ask iTerm2 to refresh (...)` followed by the `tidepool iterm` output and the `press the refresh key` line. Record exactly what happens: that line and its reason, or `Asked iTerm2 ...`, any iTerm2 alert, and how long it took.
+
+**If not:** If `Asked iTerm2 ...` is printed and no tab appears, report it (the step 22 plan's question 1 then needs revisiting).
+
 ## Results
 
 | Check | Result |
@@ -1357,3 +1479,10 @@ tidepool restart --host OLD --yes; echo $?
 | R6 | |
 | R7 | |
 | R8 | |
+| B1 | |
+| B2 | |
+| B3 | |
+| B4 | |
+| B5 | |
+| B6 | |
+| B7 | |

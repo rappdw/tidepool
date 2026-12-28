@@ -61,7 +61,9 @@ from tidepool.remotedoc import (
 )
 from tidepool.survey import survey as take_survey
 from tidepool.suggest import propose, render_suggest
+from tidepool.iterm_refresh import refresh_window
 from tidepool.restart import run_restart
+from tidepool.restore import run_restore
 from tidepool.sandycmd import SelectionError, parse_selection
 from tidepool.start import (
     GROUP, NONE, RULES, Cancelled, GroupChoice, ask_group, ask_host,
@@ -233,6 +235,22 @@ def build_parser() -> argparse.ArgumentParser:
         "sessions", nargs="*", metavar="HOST:NAME",
         help="one session: its sandbox name, or the name its tab title shows "
         "after HOST: (may repeat)")
+    rt = sub.add_parser(
+        "restore",
+        help="put sessions back on your hosts after a reboot "
+        "(sandy --restore-sessions)",
+        usage="tidepool restore [--config PATH] [--yes] [--all] [--host H]...",
+    )
+    add_config_option(rt)
+    rt.add_argument("--yes", action="store_true", help="do not ask before restoring")
+    rt.add_argument(
+        "--all", action="store_true", dest="all_hosts",
+        help="every configured host")
+    rt.add_argument(
+        "--host", action="append", metavar="H", dest="hosts", default=[],
+        help="host H (may repeat)")
+    # Only so HOST:NAME gets tidepool's own message.
+    rt.add_argument("names", nargs="*", help=argparse.SUPPRESS)
     gp = sub.add_parser(
         "groups",
         help="propose groups for your workspaces (--suggest) or set them up "
@@ -427,6 +445,34 @@ def _restart(args: argparse.Namespace) -> int:
         out=sys.stdout, err=sys.stderr)
 
 
+def _restore(args: argparse.Namespace) -> int:
+    path = config_path(args.config, os.environ)
+    try:
+        config = load_config(path)
+    except ConfigError as e:
+        print(f"tidepool: {e}", file=sys.stderr)
+        return 2
+    try:
+        selection = parse_selection(
+            config, args.all_hosts, args.hosts, args.names, command="restore",
+            allow_names=False)
+    except SelectionError as e:
+        print(f"tidepool: {e.message}", file=sys.stderr)
+        return 2
+    if not args.yes and not os.isatty(0):
+        print(
+            "tidepool: restore: there is no terminal to ask on; pass --yes to "
+            "restore without asking (nothing was run)",
+            file=sys.stderr,
+        )
+        return 2
+    return run_restore(
+        config, selection, yes=args.yes, readline=read_line,
+        out=sys.stdout, err=sys.stderr,
+        refresh=lambda: refresh_window(
+            os.environ, sys.stdout, sys.stderr, lambda: run_iterm(args.config)))
+
+
 def _groups(args: argparse.Namespace) -> int:
     path = config_path(args.config, os.environ)
     try:
@@ -504,26 +550,44 @@ def _on_wait() -> None:
 
 
 def _iterm(args: argparse.Namespace) -> int:
-    path = config_path(args.config, os.environ)
+    return run_iterm(
+        args.config,
+        display_name=args.display_name,
+        profiles_dir=args.profiles_dir,
+        state_dir=args.state_dir,
+        tidepool_command_text=args.tidepool_command,
+    )
+
+
+def run_iterm(
+    config_arg: Optional[str],
+    *,
+    display_name: Optional[str] = None,
+    profiles_dir: Optional[str] = None,
+    state_dir: Optional[str] = None,
+    tidepool_command_text: Optional[str] = None,
+) -> int:
+    """``tidepool iterm``; the keyword arguments are its options."""
+    path = config_path(config_arg, os.environ)
     try:
         config = load_config(path)
     except ConfigError as e:
         print(f"tidepool: {e}", file=sys.stderr)
         return 2
-    profiles_dir = args.profiles_dir or default_profiles_dir(os.environ)
-    state_dir = args.state_dir or default_state_dir(os.environ)
-    if args.tidepool_command is not None:
+    out_profiles_dir = profiles_dir or default_profiles_dir(os.environ)
+    out_state_dir = state_dir or default_state_dir(os.environ)
+    if tidepool_command_text is not None:
         try:
-            command = parse_tidepool_command(args.tidepool_command)
+            command = parse_tidepool_command(tidepool_command_text)
         except ValueError as e:
             print(f"tidepool: iterm: --tidepool-command: {e}", file=sys.stderr)
             return 2
     else:
         command = default_tidepool_command()
-    explicit = args.config or os.environ.get("TIDEPOOL_CONFIG")
+    explicit = config_arg or os.environ.get("TIDEPOOL_CONFIG")
     cmd_config = os.path.abspath(path) if explicit else None
-    mode = args.display_name or config.display_name
-    lp = lock_path(state_dir)
+    mode = display_name or config.display_name
+    lp = lock_path(out_state_dir)
     with contextlib.ExitStack() as stack:
         try:
             stack.enter_context(refresh_lock(lp, _on_wait))
@@ -540,7 +604,7 @@ def _iterm(args: argparse.Namespace) -> int:
             groups=config.groups,
             display_name=mode,
         )
-        document_path = os.path.join(state_dir, DOCUMENT_FILE)
+        document_path = os.path.join(out_state_dir, DOCUMENT_FILE)
         previous, warning = read_previous(document_path)
         if warning:
             print(f"tidepool: warning: {printable(warning)}", file=sys.stderr)
@@ -552,10 +616,10 @@ def _iterm(args: argparse.Namespace) -> int:
             refresh_argv=refresh_argv(
                 command,
                 config_path=cmd_config,
-                display_name=args.display_name,
-                profiles_dir=os.path.abspath(args.profiles_dir) if args.profiles_dir else None,
-                state_dir=os.path.abspath(args.state_dir) if args.state_dir else None,
-                tidepool_command_text=args.tidepool_command,
+                display_name=display_name,
+                profiles_dir=os.path.abspath(profiles_dir) if profiles_dir else None,
+                state_dir=os.path.abspath(state_dir) if state_dir else None,
+                tidepool_command_text=tidepool_command_text,
             ),
             # TIDEPOOL_PATH: set by the iTerm2 script to the recorded PATH, so a
             # refresh keeps it even if a launcher (pyenv) prepends to PATH.
@@ -567,11 +631,11 @@ def _iterm(args: argparse.Namespace) -> int:
             activity_argv=activity_argv(command, cmd_config),
             attach_mode=config.attach,
         )
-        layout_path = os.path.join(state_dir, LAYOUT_FILE)
-        profiles_path = os.path.join(profiles_dir, PROFILES_FILE)
+        layout_path = os.path.join(out_state_dir, LAYOUT_FILE)
+        profiles_path = os.path.join(out_profiles_dir, PROFILES_FILE)
         target = profiles_path
         try:
-            profiles_path = write_profiles(profiles_dir, dumps_json(rendered.profiles))
+            profiles_path = write_profiles(out_profiles_dir, dumps_json(rendered.profiles))
             target = layout_path
             write_atomic(layout_path, dumps_json(rendered.layout))
             target = document_path
@@ -731,6 +795,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _start(args)
         if args.command == "restart":
             return _restart(args)
+        if args.command == "restore":
+            return _restore(args)
         if args.command == "groups":
             return _groups(args)
         if args.command == "upgrade":

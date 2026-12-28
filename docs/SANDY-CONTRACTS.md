@@ -157,6 +157,8 @@ All three print the same envelope under `--json`: stdout is exactly one line, wr
 
 Used since step 20 by `tidepool restart` (DESIGN 3.10): 4.1's `--update-sessions` and `--restart` rows (`cli_flags[].name` and `.sub_options`), 4.2 and 4.3. The operator is to update sandy's consumer registration (rappdw/sandy#662) to list them.
 
+Used since step 22 by `tidepool restore` (DESIGN 3.11): 4.1's `--restore-sessions` row and 4.4, re-read at `v2.17.0` on 2026-12-28 and unchanged. The registration should list `--restore-sessions --dry-run --json`, `--restore-sessions --yes --json` and that `cli_flags` row too.
+
 ### 4.1 Support: `sandy --print-schema`, `cli_flags[].sub_options` (#728)
 
 `sandy --print-schema` writes exactly one JSON document to stdout and nothing to stderr, under the same stream contract as `--print-state` (section 1; the honest bound about shell start-up output applies). It works without Docker. tidepool reads only `schema_version` (4) and `cli_flags`.

@@ -8,7 +8,7 @@ Dan runs sandy in daemon mode (`sandy --start`) on several hosts: a Mac laptop, 
 
 tidepool gives him one window with every session listed down the left side, so he can pick one and be in it. tmux stays inside each sandy session, unchanged. It runs on Dan's Mac and needs only SSH access and sandy on each host.
 
-It starts sessions (D28) and restarts the ones it is told to (D36); it does not stop them for good or move them, and it installs nothing on the hosts.
+It starts sessions (D28), restarts the ones it is told to (D36) and restores them on the hosts it is told to (D38); it does not stop them for good or move them, and it installs nothing on the hosts.
 
 ## 2. Decisions
 
@@ -70,14 +70,14 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
                                                                 └► ssh -t retry loop around sandy --attach
 ```
 
-`tidepool start` (3.8) is outside this flow: it asks one host for its workspaces (gather, for that host only) when it needs to ask for one, runs `sandy --start` on that host and, for a chosen group, adds one line to the configuration file. `tidepool groups` (3.9) uses the first half of the flow (gather), reads every `sandboxes[]` entry rather than the merged document, and proposes or writes `[group]` sections. `tidepool restart` (3.10) asks each named host what it supports (`sandy --print-schema`), gathers it, and then runs sandy's build and restart commands on it.
+`tidepool start` (3.8) is outside this flow: it asks one host for its workspaces (gather, for that host only) when it needs to ask for one, runs `sandy --start` on that host and, for a chosen group, adds one line to the configuration file. `tidepool groups` (3.9) uses the first half of the flow (gather), reads every `sandboxes[]` entry rather than the merged document, and proposes or writes `[group]` sections. `tidepool restart` (3.10) asks each named host what it supports (`sandy --print-schema`), gathers it, and then runs sandy's build and restart commands on it. `tidepool restore` (3.11) asks each named host what it supports and what it would restore, runs sandy's restore on it, and asks iTerm2 to refresh.
 
 - **gather**: runs one SSH command per host (for the local host, D27, sandy itself with no SSH). A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
 - **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format, versioned from day one, since later front ends will read it.
 - **renderers**: read only the merged document. iTerm2 is first; a tmux picker pane and a sandy-ui tree view are possible later.
 - **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2, over `ssh -t` for a remote host and with sandy run directly for the local host (D27). It lives in tidepool, not in each profile, so the policy is in one place and testable. Its command line is a contract with the renderers (3.3).
 
-**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`, `open`, `start`, `groups`, `upgrade`, `restart`. Step 11 adds `survey.py` (the workspaces sandy knows, pure), `suggest.py` (the proposal engine, pure) and `assist.py` (the terminal walk and the confirmed write). Step 15 adds `containerpath.py` (sandy's container workspace path rules and the join rule, pure). Step 16 adds `remotedoc.py` (copying a remote document for `tidepool open`). Step 17 adds `upgrade.py` (`tidepool upgrade`, 3.6). Step 20 adds `sandycmd.py` (selectors, the support check, sandy's `--json` envelope, the question) and `restart.py` (3.10). Step 21 adds `restartmark.py` (the restart marker `restart` writes and `attach` consumes). Tests live in `tests/`, fixtures in `tests/fixtures/`.
+**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`, `open`, `start`, `groups`, `upgrade`, `restart`, `restore`. Step 11 adds `survey.py` (the workspaces sandy knows, pure), `suggest.py` (the proposal engine, pure) and `assist.py` (the terminal walk and the confirmed write). Step 15 adds `containerpath.py` (sandy's container workspace path rules and the join rule, pure). Step 16 adds `remotedoc.py` (copying a remote document for `tidepool open`). Step 17 adds `upgrade.py` (`tidepool upgrade`, 3.6). Step 20 adds `sandycmd.py` (selectors, the support check, sandy's `--json` envelope, the question) and `restart.py` (3.10). Step 21 adds `restartmark.py` (the restart marker `restart` writes and `attach` consumes). Step 22 adds `restore.py` and `iterm_refresh.py` (3.11), and moves the per-host parallel runs into `sandycmd.py`. Tests live in `tests/`, fixtures in `tests/fixtures/`.
 
 **What a session entry shows.** At least: host, workspace (short and full path), agents, whether anyone is attached (`attached_clients`), and when it started. `null` from sandy means unknown and is shown as unknown. Live status (agent working versus waiting on you) is the part of herder's list Dan liked. Since step 14 it comes from sandy's `activity` field (D31, `docs/SANDY-CONTRACTS.md` 1a) when sandy reports it, and is shown as unknown otherwise (open question 4).
 
@@ -470,7 +470,7 @@ Folder clusters come first, sorted by pattern, then stem clusters, sorted by ste
 
 ### 3.10 `tidepool restart`
 
-Written with step 20, 2026-12-28 (D36, `docs/SANDY-CONTRACTS.md` section 4). `tidepool/restart.py`; what `tidepool restore` will share is in `tidepool/sandycmd.py`.
+Written with step 20, 2026-12-28 (D36, `docs/SANDY-CONTRACTS.md` section 4). `tidepool/restart.py`; what `tidepool restore` shares is in `tidepool/sandycmd.py`.
 
 ```
 tidepool restart [--config PATH] [--yes] [--all] [--host H]... [--] [HOST:NAME ...]
@@ -493,6 +493,42 @@ tidepool restart [--config PATH] [--yes] [--all] [--host H]... [--] [HOST:NAME .
 **The tab's marker** (step 21, D37). Before each session's `--restart`, `restart` writes a file on the Mac in `~/Library/Application Support/tidepool/restart-markers/` (tidepool's state folder, never `~/.sandy`), named by the SHA-256 of `HOST\0WORKSPACE`, holding one JSON object: `marker_version` (1), `host`, `workspace`, `sandbox`, `written_at` and `expires_at` (UTC, 10 minutes apart). The host alias and workspace path are the key because they are what the tab's command carries. It is private to tidepool, not a contract. It is removed when sandy shows the session was never stopped (`refused`, `no_session`, or no document with exit 1); otherwise the tab consumes it (3.3) or it expires. If it cannot be written the restart still runs, with one line on stderr: `tidepool: restart: LABEL: could not leave a note for its tab (WHY); an open tab shows "Session ended" instead of reattaching by itself`. The exit status does not change.
 
 **Exit status.** `0`: every session in the plan was restarted and every contacted host could take part (also when there was nothing to restart), or the question was declined. `1`: a host was skipped, a build failed, or a session was not restarted. `2`: usage or configuration error, unknown host or `HOST:NAME`, or no terminal without `--yes`. `130`: Ctrl-C, or end of input at the question.
+
+### 3.11 `tidepool restore`
+
+Written with step 22, 2026-12-28 (D38, `docs/SANDY-CONTRACTS.md` sections 4.1 and 4.4). `tidepool/restore.py`; the window refresh is `tidepool/iterm_refresh.py`.
+
+```
+tidepool restore [--config PATH] [--yes] [--all] [--host H]...
+```
+
+**Selectors.** Hosts only: `--all` (every configured host) or `--host H` (repeatable). Checked in this order, before any host is contacted (exit 2): a `HOST:NAME` or any other word (sandy's restore works per host; the message suggests `--host HOST`), no selector, `--all` with `--host`, an unknown alias, and no terminal on standard input without `--yes`.
+
+**Planning** (hosts in parallel, `config.timeout` for each command, ssh `-n -T -o BatchMode=yes`; the local host runs sandy directly). First `sandy --print-schema`: restore is supported when `schema_version` is 4 and `cli_flags` lists `--restore-sessions` with `--dry-run`, `--json` and `--yes`. Then `sandy --restore-sessions --dry-run --json`. A host is skipped, with the reason, when it does not answer, does not support restore, prints no document (sandy refused; the stderr tail), prints one that cannot be read, or exits with a status other than 0 or 1 with one.
+
+**Vocabularies.** A plan has `restore`, `take_over`, `already_running`, `skip`, `failed`. A run has `restored`, `taken_over`, `already_running`, `skipped`, `failed`. Neither is read as the other. An unknown value, or an entry that is not an object with a string `result`, is a failure: in a plan the whole host is skipped (sandy's `--yes` acts on the whole host, so one session cannot be left out, and tidepool cannot say what sandy would do to it); in a run that session is reported failed.
+
+**The plan** lists per host, in config order, `ALIAS: N to restore (start S, take over T):`, `ALIAS: nothing to restore` (with a colon when entries follow) or `ALIAS: skipped: WHY`, and under it `ACTION: SESSION WORKSPACE (reason)` for each entry (`the record` when sandy names neither). Then, when N over all hosts is at least 1, a warning (a take-over is a stop; approvals are never answered) and `Restore N sessions? [y/N]`, or with `--yes` no question. Only `y` or `yes` goes on; anything else exits 0; end of input exits 130. With N = 0, `Nothing to restore.` and nothing more runs.
+
+**Running.** Each host with a session to restore or take over runs `sandy --restore-sessions --yes --json`, hosts in parallel, with no timeout (builds) and restart's ssh options (keepalives). Each host's lines are written together when its command ends: `ALIAS: SESSION: restored (reason)` and so on; `failed (reason); check tidepool list`. The document decides; exit 1 with a document is a per-session report. With no document: a transport problem (`sessions may have been restored or taken over`), exit 1 (`refused ... nothing was started or stopped`), or another status, each with `check tidepool list` where something may have happened. One host's failure never stops the rest. Then `Restore finished: R restored, T taken over, A already running, S skipped, F failed.` and, if any host gave no results, how many did not report.
+
+**The window** (once, after every host has finished, only when the run phase ran and was not interrupted). `tidepool iterm` by itself opens no tab (3.5), so tidepool asks a running iTerm2 to run the script's `tidepool_refresh()`, what the refresh key runs, with `osascript`:
+
+```
+if application "iTerm2" is running then
+tell application "iTerm2" to invoke API expression "tidepool_refresh()"
+return "sent"
+end if
+return "not running"
+```
+
+The `is running` test means iTerm2 is never launched. The call is bounded by 30 seconds. When `osascript` is missing, iTerm2 is not running, or the call fails or times out, `tidepool iterm` runs in-process (with restore's `--config`) and tidepool says to press the refresh key. A refresh that fails does not change the exit status. Unknown until Mac checks B6 and B7: which iTerm2 version added `invoke API expression` (it is in iTerm2's scripting dictionary), and what it does when the script has not registered the function.
+
+**Ctrl-C.** While planning, the commands are killed and nothing was restored. While running, as for restart (3.10): the first waits for the restores running (no refresh), the second kills them and says a session may be left stopped.
+
+**No restart marker** (3.10) is written for a take-over: an open tab attached to such a session shows "Session ended".
+
+**Exit status.** `0`: every contacted host's plan was read, every host that was run reported, and every session ended running (`restored`, `taken_over`, `already_running`), including nothing to restore; or the question was declined. `1`: a host was skipped, a run gave no results, or a session was skipped, failed or unknown (in a run, or in the plan of a host that was not run). `2`: usage or configuration error, unknown host, `HOST:NAME`, or no terminal without `--yes`. `130`: Ctrl-C, or end of input at the question.
 
 ## 4. Known limits
 

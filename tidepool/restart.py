@@ -7,12 +7,9 @@ Everything sandy does here is behind its published commands
 
 from __future__ import annotations
 
+import functools
 import os
 import shlex
-import signal
-import threading
-import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone, tzinfo
 from typing import (
@@ -35,9 +32,12 @@ from tidepool.merge import HostResult, build_document
 from tidepool.restartmark import remove_marker, write_marker
 from tidepool.sandycmd import (
     EnvelopeError,
+    Reporter,
     Selection,
     ask_yes,
+    probe_hosts,
     read_envelope,
+    run_hosts,
     run_sandy,
     stderr_tail,
     support_problem,
@@ -375,23 +375,13 @@ def _count(n: int) -> str:
 def _probe_all(
     selection: Selection, timeout: float, env: Mapping[str, str]
 ) -> Dict[str, Probe]:
-    tracker = gather._Tracker()
+    def one(host: Host, tracker: "gather._Tracker") -> Probe:
+        return probe(host, timeout, env, tracker)
 
-    def one(host: Host) -> Probe:
-        try:
-            return probe(host, timeout, env, tracker)
-        except Exception as e:  # one host's bug must not hide the others
-            return f"did not answer: launch-failed: {str(e) or type(e).__name__}", None
+    def failed(host: Host, e: Exception) -> Probe:
+        return f"did not answer: launch-failed: {str(e) or type(e).__name__}", None
 
-    executor = ThreadPoolExecutor(max_workers=len(selection.hosts))
-    try:
-        futures = [executor.submit(one, h) for h in selection.hosts]
-        return {h.alias: f.result() for h, f in zip(selection.hosts, futures)}
-    except KeyboardInterrupt:
-        tracker.kill_all()
-        raise
-    finally:
-        executor.shutdown(wait=True)
+    return probe_hosts(selection.hosts, one, failed)
 
 
 def _restart_all(
@@ -402,28 +392,15 @@ def _restart_all(
 ) -> Tuple[List[bool], bool]:
     """Phase 2. Returns whether each planned session was restarted, and whether
     Ctrl-C was pressed."""
-    tracker = gather._Tracker()
-    lock = threading.Lock()
-    interrupts = [0]
     active = [p for p in plans if p.sessions]
     outcomes = {p.host.alias: [False] * len(p.sessions) for p in active}
 
-    def say(text: str, stream: TextIO = out) -> None:
-        with lock:
-            try:
-                stream.write(text + "\n")
-                stream.flush()
-            except (OSError, ValueError):
-                pass  # output gone: a restart under way must still finish
-
-    def stopped() -> bool:
-        return interrupts[0] > 0
-
-    def one(plan: HostPlan) -> None:
+    def one(plan: HostPlan, reporter: Reporter, tracker: "gather._Tracker") -> None:
+        say = reporter.say
         host = plan.host
         alias = printable(host.alias)
         go = False
-        if not stopped():
+        if not reporter.stopped():
             say(f"{alias}: building images...")
             outcome = run_sandy(
                 host, build_args(), COMMAND_SSH_OPTIONS, env, tracker
@@ -432,7 +409,7 @@ def _restart_all(
             say(f"{alias}: {line}")
         for i, session in enumerate(plan.sessions):
             label = tab_title(session)
-            if stopped():
+            if reporter.stopped():
                 say(f"{label}: not restarted: interrupted")
             elif not go:
                 say(f"{label}: not restarted: the build on {alias} failed")
@@ -448,7 +425,7 @@ def _restart_all(
                         f"tidepool: restart: {label}: could not leave a note for "
                         f"its tab ({why}); an open tab shows \"Session ended\" "
                         "instead of reattaching by itself",
-                        err,
+                        True,
                     )
                 try:
                     outcome = run_sandy(
@@ -466,32 +443,11 @@ def _restart_all(
                 outcomes[host.alias][i] = done
                 say(f"{label}: {text}")
 
-    def on_interrupt(signum: int, frame: Any) -> None:
-        interrupts[0] += 1  # acted on below, outside the handler
-
-    previous = signal.signal(signal.SIGINT, on_interrupt)
-    try:
-        threads = [threading.Thread(target=one, args=(p,)) for p in active]
-        for t in threads:
-            t.start()
-        told = 0
-        while True:
-            alive = any(t.is_alive() for t in threads)
-            if interrupts[0] >= 1 and told == 0:
-                told = 1
-                say(FIRST_INTERRUPT, err)
-            if interrupts[0] >= 2 and told == 1:
-                told = 2
-                say(SECOND_INTERRUPT, err)
-                tracker.kill_all()
-            if not alive:
-                break
-            time.sleep(0.05)
-        for t in threads:
-            t.join()
-    finally:
-        signal.signal(signal.SIGINT, previous)
-    return [ok for p in active for ok in outcomes[p.host.alias]], stopped()
+    interrupted = run_hosts(
+        [functools.partial(one, p) for p in active],
+        out=out, err=err, first=FIRST_INTERRUPT, second=SECOND_INTERRUPT,
+    )
+    return [ok for p in active for ok in outcomes[p.host.alias]], interrupted
 
 
 def run_restart(
