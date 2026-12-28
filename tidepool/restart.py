@@ -32,6 +32,7 @@ from tidepool.hosts import (
 from tidepool.iterm import tab_title
 from tidepool.listing import format_activity, printable
 from tidepool.merge import HostResult, build_document
+from tidepool.restartmark import remove_marker, write_marker
 from tidepool.sandycmd import (
     EnvelopeError,
     Selection,
@@ -342,6 +343,23 @@ def restart_line(
     return False, printable(text)
 
 
+def never_stopped(host: Host, outcome: gather.Outcome) -> bool:
+    """Does sandy's answer show that the session was not stopped? Its document
+    says ``refused`` or ``no_session``, or there is none and it exited 1 (refused
+    before the command started). Never raises."""
+    try:
+        results = read_envelope(outcome.stdout, "--restart")
+    except EnvelopeError:
+        return False
+    if results is None:
+        return transport_problem(host, outcome) is None and outcome.returncode == 1
+    return (
+        len(results) == 1
+        and isinstance(results[0], dict)
+        and results[0].get("result") in ("refused", "no_session")
+    )
+
+
 def exit_status(plans: Sequence[HostPlan], outcomes: Sequence[bool]) -> int:
     """0 when every planned session was restarted and every host could take
     part; else 1."""
@@ -422,14 +440,24 @@ def _restart_all(
                 say(f"{label}: restarting...")
                 workspace = session["workspace_path"]
                 try:
-                    done, text = restart_line(
-                        host,
-                        workspace,
-                        run_sandy(
-                            host, restart_args(workspace), COMMAND_SSH_OPTIONS,
-                            env, tracker,
-                        ),
+                    # Before the restart: the tab sees its attach end during it.
+                    write_marker(env, host.alias, workspace, session["sandbox"])
+                except OSError as e:
+                    why = printable(e.strerror or str(e))
+                    say(
+                        f"tidepool: restart: {label}: could not leave a note for "
+                        f"its tab ({why}); an open tab shows \"Session ended\" "
+                        "instead of reattaching by itself",
+                        err,
                     )
+                try:
+                    outcome = run_sandy(
+                        host, restart_args(workspace), COMMAND_SSH_OPTIONS,
+                        env, tracker,
+                    )
+                    if never_stopped(host, outcome):
+                        remove_marker(env, host.alias, workspace)
+                    done, text = restart_line(host, workspace, outcome)
                 except Exception as e:  # the next session still gets its turn
                     done = False
                     text = printable(

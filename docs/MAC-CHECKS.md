@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is), and R3 and R4 (`tidepool restart` of scratch sessions on a host). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
+**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is), and R3, R4, R6 and R8 (`tidepool restart` of scratch sessions on a host; R7 ends one). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -1151,7 +1151,7 @@ At the first question of the last command press Ctrl-D.
 
 ## tidepool restart
 
-`SCRATCH` is as in "tidepool start"; `NAME` is what the session's tab title shows after `ALIAS:`. Before R2, start a scratch session: `tidepool start --no-group -- ALIAS SCRATCH`. R3 and R4 restart sessions on the host; stop the scratch sessions afterwards with `sandy --stop --workspace SCRATCH`.
+`SCRATCH` is as in "tidepool start"; `NAME` is what the session's tab title shows after `ALIAS:`. Before R2, start a scratch session: `tidepool start --no-group -- ALIAS SCRATCH`. R3, R4, R6 and R8 restart sessions on the host; stop the scratch sessions afterwards with `sandy --stop --workspace SCRATCH`.
 
 ### R1. No selector
 
@@ -1193,9 +1193,9 @@ At the question answer `n`.
 
 1. Open the scratch session's tab and say something to the agent.
 2. Run `tidepool restart ALIAS:NAME` in another terminal and answer `y`.
-3. Run `tidepool list`, then press Enter in the tab.
+3. Run `tidepool list`, and watch the tab without pressing anything.
 
-**Expect:** `ALIAS: building images...`, an `ALIAS: build:` line, `ALIAS:NAME: restarting...`, `ALIAS:NAME: restarted`, `Restarted 1 of 1 sessions.`, exit status 0. The list shows a later STARTED time. The tab shows "Session ended"; Enter reattaches, and the conversation is the same.
+**Expect:** `ALIAS: building images...`, an `ALIAS: build:` line, `ALIAS:NAME: restarting...`, `ALIAS:NAME: restarted`, `Restarted 1 of 1 sessions.`, exit status 0. The list shows a later STARTED time. The tab shows `tidepool: ALIAS: the session has ended`, then `tidepool: ALIAS: tidepool restart is restarting this session; waiting up to 3 minutes for it to come back (Ctrl-C to stop)`, and reattaches by itself; the conversation is the same.
 
 **If not:** Report the whole output and what the tab shows.
 
@@ -1230,6 +1230,45 @@ tidepool restart --host OLD --yes; echo $?
 **Expect:** `OLD: skipped: does not support restart: ...`, `Nothing to restart.` and `1`. If no host has an older sandy, write `n/a`.
 
 **If not:** Report the whole output.
+
+### R6. A tab reattaches by itself after a restart
+
+**Source:** 21.M1
+
+**Run:**
+
+1. With `attach = enter`, open the scratch session's tab and press Enter.
+2. In another terminal run `tidepool restart ALIAS:NAME --yes` and leave the tab alone.
+3. When the tab is attached again, run `ls ~/Library/Application\ Support/tidepool/restart-markers/`.
+
+**Expect:** The tab shows `tidepool: ALIAS: the session has ended`, then `tidepool: ALIAS: tidepool restart is restarting this session; waiting up to 3 minutes for it to come back (Ctrl-C to stop)`, no placeholder, and it is attached again within about a minute without a key. The folder is empty afterwards.
+
+**If not:** Record the tab's last lines, **including whether it printed `the session has ended` or `no session for`** (sandy's exit 0 or 4).
+
+### R7. Ending a session by hand still shows "Session ended"
+
+**Source:** 21.M2
+
+**Run:**
+
+1. Right after R6, type `/exit` in the agent in that tab.
+
+**Expect:** `Session ended. Press Enter to reattach, or Ctrl-D to close.`, and no line about waiting for a restart.
+
+**If not:** Report what the tab shows.
+
+### R8. The same with attach = select
+
+**Source:** 21.M3
+
+**Run:**
+
+1. Set `attach = select`, start the scratch session again, refresh, and select the scratch tab (it attaches).
+2. Staying on that tab, run `tidepool restart ALIAS:NAME --yes` from another terminal.
+
+**Expect:** As R6: the tab reattaches with no key and no click, and no `[I` or `[O` appears.
+
+**If not:** Report what the tab shows.
 
 ## Results
 
@@ -1315,3 +1354,6 @@ tidepool restart --host OLD --yes; echo $?
 | R3 | |
 | R4 | |
 | R5 | |
+| R6 | |
+| R7 | |
+| R8 | |
