@@ -6,7 +6,7 @@ These are the checks that only your Mac can do, because they need real hosts or 
 
 **Prerequisites.** Each `ALIAS` works with `ssh -o BatchMode=yes ALIAS true` (exit 0, no prompt). Sandy is installed on every host and some `sandy --start` sessions are running. iTerm2 is installed and has been started once. `~/.sandy/tidepool.conf` is written as in the README.
 
-**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
+**Side effects.** I8 and I9 reinstall tidepool on the Mac, as I1 and I6 do. The checks change nothing on the hosts except A2 (network off on the Mac), A3 (a second attach), T6 and T7 (`sandy --start` and `sandy --stop` of a scratch session), T28, T29, T31 and T33 (they end a scratch session; T29, T31 and T33 start it again with `tidepool start`), and S1 to S9 (`tidepool start` of scratch sessions, which you stop afterwards with `sandy --stop`; S6 edits only `/tmp/tp.conf`; S8 starts only a workspace that is already running, which sandy leaves as it is), and R3 and R4 (`tidepool restart` of scratch sessions on a host). They say so. They never edit `~/.sandy/tidepool.conf` in place, except: T12, which moves it away and back; S7, which adds one `match` line when you choose a group (remove that line afterwards); G3, which asks you to put the groups you accepted (or `/tmp/tp.conf`) into it; and G4, which adds `ungrouped_group` and then a `[group other]` section to it (undo both afterwards). G1 and G2 write only `/tmp/tp.conf` and `/tmp/tp.conf.bak`. F4 and F5 write copies only under `$TMPDIR/tidepool-open` on the Mac; they change nothing on the hosts. Commands use copies under `/tmp` where they need another config.
 
 **Placeholders.** `ALIAS` is a remote host's alias from the config. `LOCAL` is the local host's alias. `WORKSPACE` is a full `workspace_path` from `tidepool list --json`. `CLONE` is a clone of tidepool. `PID` and `BASENAME` are filled in where the check says. Expected output writes your home folder as `/Users/YOU`.
 
@@ -1149,6 +1149,88 @@ At the first question of the last command press Ctrl-D.
 
 **If not:** Report the iTerm2 tab bar and the output.
 
+## tidepool restart
+
+`SCRATCH` is as in "tidepool start"; `NAME` is what the session's tab title shows after `ALIAS:`. Before R2, start a scratch session: `tidepool start --no-group -- ALIAS SCRATCH`. R3 and R4 restart sessions on the host; stop the scratch sessions afterwards with `sandy --stop --workspace SCRATCH`.
+
+### R1. No selector
+
+**Source:** 20.M1
+
+**Run:**
+
+```sh
+tidepool restart; echo $?
+```
+
+**Expect:** `tidepool: restart: say which sessions to restart: ...` naming `--all`, `--host H` and `HOST:NAME`, then `2`. Nothing happens on any host.
+
+**If not:** Report the output.
+
+### R2. The plan, declined
+
+**Source:** 20.M2
+
+**Run:**
+
+```sh
+tidepool list
+tidepool restart ALIAS:NAME
+tidepool list
+```
+
+At the question answer `n`.
+
+**Expect:** `Restart plan:`, the line about building the images on `ALIAS`, the session with its activity (or `activity unknown`), the warning paragraph, `Restart 1 session? [y/N]`, then `Nothing was restarted.` and exit status 0. The second list shows the same STARTED time as the first.
+
+**If not:** Report the whole output (names and paths replaced).
+
+### R3. Restart one
+
+**Source:** 20.M3
+
+**Run:**
+
+1. Open the scratch session's tab and say something to the agent.
+2. Run `tidepool restart ALIAS:NAME` in another terminal and answer `y`.
+3. Run `tidepool list`, then press Enter in the tab.
+
+**Expect:** `ALIAS: building images...`, an `ALIAS: build:` line, `ALIAS:NAME: restarting...`, `ALIAS:NAME: restarted`, `Restarted 1 of 1 sessions.`, exit status 0. The list shows a later STARTED time. The tab shows "Session ended"; Enter reattaches, and the conversation is the same.
+
+**If not:** Report the whole output and what the tab shows.
+
+### R4. A whole host after one build
+
+**Source:** 20.M4
+
+**Run:**
+
+With two scratch sessions running on `ALIAS` (and no session there that you mind restarting):
+
+```sh
+tidepool restart --host ALIAS --yes; echo $?
+```
+
+**Expect:** One `ALIAS: building images...` line, then each session restarting and restarted in turn, and `0`.
+
+**If not:** Report the whole output.
+
+### R5. An older sandy
+
+**Source:** 20.M5
+
+**Run:**
+
+On a host `OLD` whose `sandy --version` is older than 2.16.0:
+
+```sh
+tidepool restart --host OLD --yes; echo $?
+```
+
+**Expect:** `OLD: skipped: does not support restart: ...`, `Nothing to restart.` and `1`. If no host has an older sandy, write `n/a`.
+
+**If not:** Report the whole output.
+
 ## Results
 
 | Check | Result |
@@ -1228,3 +1310,8 @@ At the first question of the last command press Ctrl-D.
 | G2 | |
 | G3 | |
 | G4 | |
+| R1 | |
+| R2 | |
+| R3 | |
+| R4 | |
+| R5 | |

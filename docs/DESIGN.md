@@ -8,7 +8,7 @@ Dan runs sandy in daemon mode (`sandy --start`) on several hosts: a Mac laptop, 
 
 tidepool gives him one window with every session listed down the left side, so he can pick one and be in it. tmux stays inside each sandy session, unchanged. It runs on Dan's Mac and needs only SSH access and sandy on each host.
 
-It starts sessions (D28) but does not stop or move them, and it installs nothing on the hosts.
+It starts sessions (D28) and restarts the ones it is told to (D36); it does not stop them for good or move them, and it installs nothing on the hosts.
 
 ## 2. Decisions
 
@@ -70,14 +70,14 @@ hosts config ──► gather (ssh host sandy --print-state light, per host, in 
                                                                 └► ssh -t retry loop around sandy --attach
 ```
 
-`tidepool start` (3.8) is outside this flow: it asks one host for its workspaces (gather, for that host only) when it needs to ask for one, runs `sandy --start` on that host and, for a chosen group, adds one line to the configuration file. `tidepool groups` (3.9) uses the first half of the flow (gather), reads every `sandboxes[]` entry rather than the merged document, and proposes or writes `[group]` sections.
+`tidepool start` (3.8) is outside this flow: it asks one host for its workspaces (gather, for that host only) when it needs to ask for one, runs `sandy --start` on that host and, for a chosen group, adds one line to the configuration file. `tidepool groups` (3.9) uses the first half of the flow (gather), reads every `sandboxes[]` entry rather than the merged document, and proposes or writes `[group]` sections. `tidepool restart` (3.10) asks each named host what it supports (`sandy --print-schema`), gathers it, and then runs sandy's build and restart commands on it.
 
 - **gather**: runs one SSH command per host (for the local host, D27, sandy itself with no SSH). A host that times out, can't be reached, lacks sandy, or returns unparseable output becomes an error entry with the reason; the other hosts still report.
 - **merge**: joins each host's `running_containers[]` (where `daemon` is true) to its `sandboxes[]` by sandbox name, which yields the workspace path to attach to. The key is (host alias, sandbox name). The output is tidepool's own JSON format, versioned from day one, since later front ends will read it.
 - **renderers**: read only the merged document. iTerm2 is first; a tmux picker pane and a sandy-ui tree view are possible later.
 - **attach**: the retry loop described in `docs/SANDY-CONTRACTS.md` section 2, over `ssh -t` for a remote host and with sandy run directly for the local host (D27). It lives in tidepool, not in each profile, so the policy is in one place and testable. Its command line is a contract with the renderers (3.3).
 
-**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`, `open`, `start`, `groups`, `upgrade`. Step 11 adds `survey.py` (the workspaces sandy knows, pure), `suggest.py` (the proposal engine, pure) and `assist.py` (the terminal walk and the confirmed write). Step 15 adds `containerpath.py` (sandy's container workspace path rules and the join rule, pure). Step 16 adds `remotedoc.py` (copying a remote document for `tidepool open`). Step 17 adds `upgrade.py` (`tidepool upgrade`, 3.6). Tests live in `tests/`, fixtures in `tests/fixtures/`.
+**Code layout (proposal; the step plans make it precise).** One Python package, `tidepool/`, runnable as `python3 -m tidepool <subcommand>`, with a thin `tidepool` entry script. Subcommands: `list`, `iterm`, `attach`, `open`, `start`, `groups`, `upgrade`, `restart`. Step 11 adds `survey.py` (the workspaces sandy knows, pure), `suggest.py` (the proposal engine, pure) and `assist.py` (the terminal walk and the confirmed write). Step 15 adds `containerpath.py` (sandy's container workspace path rules and the join rule, pure). Step 16 adds `remotedoc.py` (copying a remote document for `tidepool open`). Step 17 adds `upgrade.py` (`tidepool upgrade`, 3.6). Step 20 adds `sandycmd.py` (selectors, the support check, sandy's `--json` envelope, the question) and `restart.py` (3.10). Tests live in `tests/`, fixtures in `tests/fixtures/`.
 
 **What a session entry shows.** At least: host, workspace (short and full path), agents, whether anyone is attached (`attached_clients`), and when it started. `null` from sandy means unknown and is shown as unknown. Live status (agent working versus waiting on you) is the part of herder's list Dan liked. Since step 14 it comes from sandy's `activity` field (D31, `docs/SANDY-CONTRACTS.md` 1a) when sandy reports it, and is shown as unknown otherwise (open question 4).
 
@@ -467,6 +467,30 @@ Folder clusters come first, sorted by pattern, then stem clusters, sorted by ste
 **The write** (`confedit.write_change`). The config is read once at the start and the walk is planned from those bytes. At the write: lock the file (as 3.8), read it again, and refuse if the bytes differ from those the walk was planned from (the assistant never re-plans silently). Build the new text with `apply_change`: the `new=False` edits first (`add_match_line`, successive patterns of one group stacking), then new sections appended at the end with the file's own line terminator. `change_problem` then parses both texts with tidepool's parser and refuses unless: nothing else in the configuration changed, old groups are a prefix of the new ones, each old group's patterns are its old ones plus exactly those added, the new groups are exactly the accepted ones, every accepted workspace matches its group, and no other surveyed path changes group. The previous text is written to `PATH.bak` first (beside the path given, not beside a link's target; mode kept; an older `.bak` is replaced), and the config only if that succeeded, atomically, a link staying a link. The file is then loaded again and every accepted workspace is checked; on failure the previous text is restored. Exit 0 (written, declined, or nothing to do) or 1 (the write failed or was refused).
 
 **Known limits.** Clusters come from paths only (no git or remote hints; a generic sandy field for that is a later proposal under D2). Merge offers only groups configured in the file, not ones accepted earlier in the same walk. In an existing iTerm2 window a tab group created after `misc` is not moved before it: the script never reorders tabs (Mac check G3).
+
+### 3.10 `tidepool restart`
+
+Written with step 20, 2026-12-28 (D36, `docs/SANDY-CONTRACTS.md` section 4). `tidepool/restart.py`; what `tidepool restore` will share is in `tidepool/sandycmd.py`.
+
+```
+tidepool restart [--config PATH] [--yes] [--all] [--host H]... [--] [HOST:NAME ...]
+```
+
+**Selectors.** At least one is required. `--all` is every running daemon session on every host and cannot be combined with the others. `--host H` (repeatable) is every session on H. `HOST:NAME` (repeatable, split at the first `:`) is one session: NAME is the sandbox name, or what the tab title shows after `HOST:` (the display name without its `@ HOST`, 3.5). `--host` and `HOST:NAME` together are a union; a session named twice is restarted once. Checked in this order, before any host is contacted (exit 2): no selector, `--all` with others, a malformed `HOST:NAME`, an unknown alias, and no terminal on standard input without `--yes`.
+
+**Asking the hosts** (in parallel, with `config.timeout` for each command). First `sandy --print-schema`: restart is supported when `schema_version` is 4 and `cli_flags` lists `--update-sessions` with the sub-options `--dry-run` and `--json`, and `--restart` with `--json` and `--workspace`. Membership only; sandy's version is never read. Then, for a supporting host, `sandy --print-state light` as in `list`. A host that does not answer, has Docker unreachable or does not support restart is skipped with its reason. A `HOST:NAME` that names no running session of a host that answered and supports restart is exit 2, before anything is built.
+
+**The plan** lists, per host, the build and each session with its workspace, activity (`activity unknown` when sandy does not say) and attached clients; running sessions that cannot be restarted (unattachable, on a host named as a whole; a workspace path that is not absolute or has a control character) are listed and not counted. Then `Restart N sessions? [y/N]`, or with `--yes` no question. Only `y` or `yes` goes on; anything else exits 0 with nothing restarted; end of input exits 130.
+
+**Running.** Hosts in parallel, one thread each. On a host, `sandy --update-sessions --dry-run --json` once; then, unless the build stops it, `sandy --restart --workspace PATH --json` for each session in turn, `PATH` as sandy reported it. Over ssh both use `-n -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3`; the local host runs sandy directly. There is no timeout: a first build can take many minutes, and the keepalives end a dead connection.
+
+**The build verdict.** No session on the host is restarted when ssh or the launch failed, sandy printed no document, the document cannot be read, an entry is `failed` or a `result` tidepool does not know, or the exit status is not 0. `built`, `current`, `held_back` and `skipped` do not stop it.
+
+**A restart's line** comes from the document's `result`, not the exit status (which is only shown): `restarted`; `no_session` (not restarted); `refused` (still running); `failed` with exit 5 (may still be running), 9 (container left running) or another (stopped: start it with `tidepool start`); any other result is a failure. With no document: exit 1 means refused before anything was stopped; a transport problem or another status says to check `tidepool list`. `reason` is shown, never parsed. One failure never stops the rest.
+
+**Ctrl-C.** While asking the hosts, their commands are killed and nothing was built or restarted. In the running phase the sandy and ssh children have their own sessions, so the terminal's Ctrl-C does not reach them (a restart killed between stop and start would leave the session stopped): the first starts no further build or restart and waits for those running, and the rest are reported `not restarted: interrupted`; the second kills them and says a session may be left stopped.
+
+**Exit status.** `0`: every session in the plan was restarted and every contacted host could take part (also when there was nothing to restart), or the question was declined. `1`: a host was skipped, a build failed, or a session was not restarted. `2`: usage or configuration error, unknown host or `HOST:NAME`, or no terminal without `--yes`. `130`: Ctrl-C, or end of input at the question.
 
 ## 4. Known limits
 

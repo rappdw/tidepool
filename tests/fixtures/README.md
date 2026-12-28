@@ -102,3 +102,26 @@ Step 11, invented, placeholders only (hosts `host-a`, `host-b`, `host-m`, user `
 `readme/host-b.json` and `readme/mac.json` gained sandboxes that are not running (`forge/api`, `forge/web` on host-b, `forge/cli` on the Mac) for the README's `tidepool groups --suggest` example; no other README output changes.
 
 Step 15 regenerated the merge goldens `merge/document-six-hosts.json` and `merge/document-grouped.json` additively: one `"container_workspace_path": null` line after `"activity": null` on every session.
+
+## restart/
+
+Step 20, `tidepool restart` (`tests/test_sandycmd.py`, `tests/test_restart*.py`). Spec-derived from sandy `v2.16.0` (`docs/SANDY-CONTRACTS.md` section 4), not real output; placeholders only. Each file is one line.
+
+| File | Content |
+|---|---|
+| `schema-2.16.json` | `--print-schema`: `schema_version` 4, `sandy.version` `2.16.0`, `cli_flags` with `--print-state`, `--start`, `--restart`, `--update-sessions`, `--restore-sessions`; the `sub_options` are those sandy 2.16.0's script emits. |
+| `schema-2.15.json` | `2.15.1`: no `--restart` or `--restore-sessions`, no `sub_options`. |
+| `schema-label-old.json` | `sandy.version` `2.15.0` with 2.16.0's `sub_options` (supported: membership, not version). |
+| `schema-label-new-no-subopts.json` | `sandy.version` `2.17.0`, the commands present, no `sub_options` (unsupported). |
+| `schema-no-json.json` | `--update-sessions` without `--json`. |
+| `schema-no-workspace.json` | `--restart` with `["--json"]` only. |
+| `schema-v5.json` | `schema_version` 5. |
+| `state-host-a.json` | `--print-state light`: daemon sessions `web-1a2b3c4d` (working since 13:02Z, one client) and `api-5e6f7a8b` (activity `null`), a daemon container `gone-0000aaaa` with no sandbox entry, and a non-daemon container. |
+| `state-host-b.json` | One daemon session `web-1a2b3c4d`, with no `activity` key (an older sandy). |
+| `state-empty.json` | Docker reachable, no containers. |
+| `build-ok.json` | `--update-sessions --dry-run --json`: `current`, `built`, `held_back`, `skipped` (one image twice). |
+| `build-failed.json` | `current` and a `failed` `sandy-codex`. |
+| `build-unknown.json` | One `result` tidepool does not know. |
+| `build-empty.json` | `results: []`. |
+| `restart-restarted.json`, `restart-no-session.json`, `restart-refused.json`, `restart-failed.json`, `restart-unknown.json` | `--restart --json`: one result each (`restarted`, `no_session`, `refused`, `failed`, `rebooted`). |
+| `restart-two.json` | Two results (unreadable for one workspace). |

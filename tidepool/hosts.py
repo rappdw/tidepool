@@ -13,6 +13,16 @@ from typing import List, Mapping, Optional, Sequence
 DEFAULT_SANDY = "~/.local/bin/sandy"
 GATHER_SSH_OPTIONS = ("-n", "-T", "-o", "BatchMode=yes")
 PRINT_STATE_ARGS = ("--print-state", "light")
+PRINT_SCHEMA_ARGS = ("--print-schema",)
+# For a command that asks nothing and may be silent for minutes (a build, a
+# restart): no terminal, stdin /dev/null, no password prompt, and keepalives so
+# a dropped network ends ssh (255).
+COMMAND_SSH_OPTIONS = (
+    "-n", "-T", "-o", "BatchMode=yes",
+    "-o", "ConnectTimeout=15",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=3",
+)
 ATTACH_SSH_OPTIONS = (
     "-t",
     "-o", "ServerAliveInterval=15",
@@ -33,6 +43,15 @@ def start_args(workspace: str) -> List[str]:
 
 def attach_args(workspace: str) -> List[str]:
     return ["--attach", "--workspace", workspace]
+
+
+def build_args() -> List[str]:
+    return ["--update-sessions", "--dry-run", "--json"]
+
+
+def restart_args(workspace: str) -> List[str]:
+    # sandy dispatches --restart only when it is the first argument
+    return ["--restart", "--workspace", workspace, "--json"]
 
 
 @dataclass(frozen=True)

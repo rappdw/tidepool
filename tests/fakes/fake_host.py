@@ -6,6 +6,7 @@ Standard library only; 3.9 syntax.
 
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -94,6 +95,33 @@ def run_scenario(scn, role):
     return scripted(scn)
 
 
+def route(scn, args):
+    """The first of ``routes`` whose ``args`` begin the sandy arguments, and its
+    index; (None, None) when none does."""
+    for i, entry in enumerate(scn["routes"]):
+        want = entry.get("args", [])
+        if args[:len(want)] == want:
+            return entry, i
+    sys.stderr.write("fake: no route for %s\n" % " ".join(args))
+    return None, None
+
+
+def run_routed(scn, role, alias, hosts, args, record):
+    entry, index = route(scn, args)
+    if entry is None:
+        log(record)
+        return 98
+    entry, attempt = pick(entry, role, "%s.route%d" % (alias or "_local", index), hosts)
+    if attempt is not None:
+        record["attempt"] = attempt
+    record["route"] = index
+    record["t0"] = time.time()
+    log(record)
+    status = run_scenario(entry, role)
+    log({"role": role + "-end", "alias": alias, "route": index, "t1": time.time()})
+    return status
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -115,6 +143,9 @@ def main(argv):
             )
             return 255
         scn = load(path)
+        if scn.get("mode", "scripted") == "scripted" and "routes" in scn:
+            return run_routed(
+                scn, "ssh", alias, hosts, shlex.split(command)[1:], record)
         if scn.get("mode", "scripted") == "scripted":
             scn, attempt = pick(scn, "ssh", alias, hosts)
             if attempt is not None:
@@ -135,10 +166,13 @@ def main(argv):
     if role == "sandy":
         alias = os.environ.get("FAKE_ALIAS")
         path = os.path.join(hosts, (alias or "_local") + ".sandy.json")
-        scn, attempt = pick(load(path), "sandy", alias, hosts)
+        scn = load(path)
         record = {"role": "sandy", "argv": args, "pid": os.getpid(), "alias": alias,
                   "cwd": os.getcwd(),
                   "stdin_tty": os.isatty(0)}
+        if "routes" in scn:
+            return run_routed(scn, "sandy", alias, hosts, args, record)
+        scn, attempt = pick(scn, "sandy", alias, hosts)
         if attempt is not None:
             record["attempt"] = attempt
         log(record)

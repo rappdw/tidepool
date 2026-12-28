@@ -1,0 +1,1 @@
+{"schema_version": 4, "results": [{"image": "sandy-base", "result": "current", "reason": "up to date"}, {"image": "sandy-claude-code", "result": "built", "reason": "rebuilt for claude@2.1.300"}, {"image": "sandy-codex", "result": "held_back", "reason": "newer release held back"}, {"image": "sandy-codex", "result": "skipped", "reason": "not needed"}]}
