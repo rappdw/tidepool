@@ -1320,9 +1320,9 @@ tidepool restore --host ALIAS; echo $?
 tidepool list
 ```
 
-**Expect:** `ALIAS: restoring N sessions...`, a `restored (...)` line per session, `Restore finished: N restored, ...`, `Asked iTerm2 to refresh ...` and `0`. The tidepool window comes to the front and has a tab per restored session within about 15 seconds. The list shows them.
+**Expect:** `ALIAS: restoring N sessions...`, a `restored (...)` line per session, `Restore finished: N restored, ...`, `Asked iTerm2 to refresh ...` and `0`. The tidepool window comes to the front and has a tab per restored session within about 15 seconds. The list shows them. On the first run, macOS asks whether your terminal may control iTerm2 (from an iTerm2 tab: “iTerm” wants access to control “iTerm”) and iTerm2 asks “An application in iTerm2 wants to use AppleScript”: allow both within 30 seconds, or the restore falls back to `tidepool iterm` (then run B2 and B3 again).
 
-**If not:** Report the whole output, any macOS or iTerm2 prompt, and the script's console (Scripts > Manage > Console).
+**If not:** Report the whole output, any other macOS or iTerm2 prompt, and the script's console (Scripts > Manage > Console).
 
 ### B4. After a host reboot: take-overs
 

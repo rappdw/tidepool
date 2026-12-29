@@ -522,7 +522,7 @@ end if
 return "not running"
 ```
 
-The `is running` test means iTerm2 is never launched. The call is bounded by 30 seconds. When `osascript` is missing, iTerm2 is not running, or the call fails or times out, `tidepool iterm` runs in-process (with restore's `--config`) and tidepool says to press the refresh key. A refresh that fails does not change the exit status. Unknown until Mac checks B6 and B7: which iTerm2 version added `invoke API expression` (it is in iTerm2's scripting dictionary), and what it does when the script has not registered the function.
+The `is running` test means iTerm2 is never launched. The call is bounded by 30 seconds. When `osascript` is missing, iTerm2 is not running, or the call fails or times out, `tidepool iterm` runs in-process (with restore's `--config`) and tidepool says to press the refresh key. A refresh that fails does not change the exit status. On the first call two prompts appear, both seen on the operator's Mac (Mac check B3, 2026-12-29): macOS's Automation prompt (the terminal app controlling iTerm2; iTerm2 controlling itself when run from an iTerm2 tab) and iTerm2's own "An application in iTerm2 wants to use AppleScript". Once both are allowed, the call opens the tabs. Unknown until Mac checks B6 and B7: which iTerm2 version added `invoke API expression` (it is in iTerm2's scripting dictionary), and what it does when the script has not registered the function.
 
 **Ctrl-C.** While planning, the commands are killed and nothing was restored. While running, as for restart (3.10): the first waits for the restores running (no refresh), the second kills them and says a session may be left stopped.
 
