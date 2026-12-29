@@ -187,13 +187,13 @@ class InstallTest(Case):
         for p in (ROOT / "tidepool").glob("*.py"):
             self.assertEqual((pkg / p.name).read_bytes(), p.read_bytes())
         v = self.version_of(b)
-        self.assertEqual((v.stdout, v.returncode), ("tidepool 0.10.0\n", 0))
+        self.assertEqual((v.stdout, v.returncode), ("tidepool 0.11.0\n", 0))
 
     def test_local_install_creates_command(self):
         r = self.run_install()
         self.check_installed(r)
         self.assertIn("tidepool: using Python ", r.stdout)
-        self.assertIn("tidepool: installed tidepool 0.10.0 at %s\n" % self.bin_path(),
+        self.assertIn("tidepool: installed tidepool 0.11.0 at %s\n" % self.bin_path(),
                       r.stdout)
         self.assertEqual(self.curl_calls(), [])
 
@@ -241,7 +241,7 @@ class UpdateTest(Case):
         first = {p: d for p, d in snapshot(self.home).items()
                  if "__pycache__" not in Path(p).parts}
         r = self.ok(self.run_install())
-        self.assertIn("tidepool: updated tidepool 0.10.0 at %s\n" % self.bin_path(),
+        self.assertIn("tidepool: updated tidepool 0.11.0 at %s\n" % self.bin_path(),
                       r.stdout)
         self.assertIn("tidepool: the iTerm2 script at %s is up to date\n"
                       % self.autolaunch, r.stdout)
@@ -259,7 +259,7 @@ class UpdateTest(Case):
         self.assertTrue((lib / "_probe.py").exists())
         (self.src / "tidepool" / "_probe.py").unlink()
         init = self.src / "tidepool" / "__init__.py"
-        init.write_text(init.read_text().replace("0.10.0", "9.9.9"))
+        init.write_text(init.read_text().replace("0.11.0", "9.9.9"))
         tabs = self.src / "tidepool" / "iterm_tabs.py"
         tabs.write_text(tabs.read_text() + "\n# changed\n")
         r = self.ok(self.run_install())
@@ -307,7 +307,7 @@ class PlacesTest(Case):
         self.ok(self.run_install(TIDEPOOL_INSTALL_DIR=str(d)))
         self.assertTrue((d / "tidepool").exists())
         self.assertFalse((self.home / ".local" / "bin").exists())
-        self.assertEqual(self.version_of(d / "tidepool").stdout, "tidepool 0.10.0\n")
+        self.assertEqual(self.version_of(d / "tidepool").stdout, "tidepool 0.11.0\n")
 
     def test_failure_cleans_tmp(self):
         r = self.run_install(local=False, FAKE_CURL_EXIT="22")
@@ -420,12 +420,12 @@ class PythonTest(Case):
         self.assertIn("at %s\n" % py, r.stdout)
         line = self.bin_path().read_text().split("\n")[2]
         self.assertTrue(line.startswith("exec %s -I -c" % q(str(py))), line)
-        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.10.0\n")
+        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.11.0\n")
 
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98"
-API = "https://api.github.com/repos/rappdw/tidepool/commits/v0.10.0"
+API = "https://api.github.com/repos/rappdw/tidepool/commits/v0.11.0"
 
 
 class BuildTest(Case):
@@ -445,8 +445,8 @@ class BuildTest(Case):
 
     def test_download_beyond_release_shows_commit(self):
         r = self.install_commit(SHA, FAKE_CURL_SHA=OTHER_SHA)
-        self.assertEqual(self.installed_version(), "tidepool 0.10.0+0123456\n")
-        self.assertIn("tidepool: installed tidepool 0.10.0+0123456 at %s\n"
+        self.assertEqual(self.installed_version(), "tidepool 0.11.0+0123456\n")
+        self.assertIn("tidepool: installed tidepool 0.11.0+0123456 at %s\n"
                       % self.bin_path(), r.stdout)
         calls = self.curl_calls()
         self.assertEqual(len(calls), 2)
@@ -458,16 +458,16 @@ class BuildTest(Case):
 
     def test_lookup_failure_still_shows_commit(self):
         self.install_commit(SHA)
-        self.assertEqual(self.installed_version(), "tidepool 0.10.0+0123456\n")
+        self.assertEqual(self.installed_version(), "tidepool 0.11.0+0123456\n")
 
     def test_release_commit_shows_plain_version(self):
         self.install_commit(SHA, FAKE_CURL_SHA=SHA)
-        self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+        self.assertEqual(self.installed_version(), "tidepool 0.11.0\n")
         self.assertFalse(self.build_file().exists())
 
     def test_release_tag_ref_needs_no_lookup(self):
-        self.install_commit(SHA, TIDEPOOL_REF="v0.10.0")
-        self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+        self.install_commit(SHA, TIDEPOOL_REF="v0.11.0")
+        self.assertEqual(self.installed_version(), "tidepool 0.11.0\n")
         self.assertEqual(len(self.curl_calls()), 1)
 
     def test_archive_without_valid_commit_shows_plain_version(self):
@@ -475,15 +475,15 @@ class BuildTest(Case):
             with self.subTest(commit=commit):
                 self.curl_log.unlink() if self.curl_log.exists() else None
                 self.install_commit(commit, FAKE_CURL_SHA=OTHER_SHA)
-                self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+                self.assertEqual(self.installed_version(), "tidepool 0.11.0\n")
                 self.assertEqual(len(self.curl_calls()), 1)
                 self.assertFalse(self.build_file().exists())
 
     def test_update_to_release_removes_commit(self):
         self.install_commit(SHA)
-        self.assertEqual(self.installed_version(), "tidepool 0.10.0+0123456\n")
+        self.assertEqual(self.installed_version(), "tidepool 0.11.0+0123456\n")
         self.install_commit(SHA, FAKE_CURL_SHA=SHA)
-        self.assertEqual(self.installed_version(), "tidepool 0.10.0\n")
+        self.assertEqual(self.installed_version(), "tidepool 0.11.0\n")
         self.assertFalse(self.build_file().exists())
 
 
@@ -513,22 +513,22 @@ class LocalBuildTest(Case):
         return self.version_of(self.bin_path()).stdout
 
     def test_clean_clone_shows_head(self):
-        self.assertEqual(self.version(), "tidepool 0.10.0+%s\n" % self.head[:7])
+        self.assertEqual(self.version(), "tidepool 0.11.0+%s\n" % self.head[:7])
         self.assertEqual(self.curl_calls(), [])
 
     def test_changed_clone_is_marked_dirty(self):
         p = self.src / "tidepool" / "listing.py"
         p.write_text(p.read_text() + "\n# changed\n")
-        self.assertEqual(self.version(), "tidepool 0.10.0+%s.dirty\n" % self.head[:7])
+        self.assertEqual(self.version(), "tidepool 0.11.0+%s.dirty\n" % self.head[:7])
 
     def test_release_tag_shows_plain_version(self):
-        self.git("tag", "v0.10.0")
-        self.assertEqual(self.version(), "tidepool 0.10.0\n")
+        self.git("tag", "v0.11.0")
+        self.assertEqual(self.version(), "tidepool 0.11.0\n")
 
     def test_folder_inside_another_clone_is_not_recorded(self):
         outer = self.src
         self.src = make_source(outer / "inner")
-        self.assertEqual(self.version(), "tidepool 0.10.0\n")
+        self.assertEqual(self.version(), "tidepool 0.11.0\n")
 
 
 class ToolsTest(Case):
@@ -559,7 +559,7 @@ class ToolsTest(Case):
         only = self.only_dir("exec %s \"$@\"\n" % shlex.quote(sys.executable))
         r = self.ok(self.run_install(local=False, python=False, piped=True,
                                      PATH=str(only)))
-        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.10.0\n")
+        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.11.0\n")
         self.assertIn("installed tidepool", r.stdout)
 
 
@@ -713,7 +713,7 @@ class QuotingTest(Case):
         self.autolaunch = self.iterm / "Scripts" / "AutoLaunch" / "tidepool_tabs.py"
         self.make_iterm()
         self.ok(self.run_install())
-        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.10.0\n")
+        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.11.0\n")
         self.assertEqual(self.autolaunch.read_bytes(),
                          (ROOT / "tidepool" / "iterm_tabs.py").read_bytes())
 
@@ -728,7 +728,7 @@ class QuotingTest(Case):
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                universal_newlines=True, timeout=60,
                                stdin=subprocess.DEVNULL, **kwargs)
-            self.assertEqual((r.stdout, r.returncode), ("tidepool 0.10.0\n", 0),
+            self.assertEqual((r.stdout, r.returncode), ("tidepool 0.11.0\n", 0),
                              r.stderr)
 
     def test_failed_smoke_keeps_old_install(self):
@@ -745,7 +745,7 @@ class QuotingTest(Case):
         after = {p: d[:2] for p, d in snapshot(self.home).items()
                  if "__pycache__" not in Path(p).parts}
         self.assertEqual(before, after)
-        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.10.0\n")
+        self.assertEqual(self.version_of(self.bin_path()).stdout, "tidepool 0.11.0\n")
         self.assertEqual(list(self.tmp.iterdir()), [])
 
 

@@ -25,7 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh | 
 tidepool --version
 ```
 
-**Expect:** Lines `tidepool: installing from https://github.com/rappdw/tidepool/archive/build.tar.gz`, `tidepool: using Python 3.x.y at /usr/bin/python3` (or Homebrew's), `tidepool: installed tidepool 0.10.0 at /Users/YOU/.local/bin/tidepool` (`updated` on a re-run), a line about the iTerm2 script (`installed the iTerm2 script at .../Scripts/AutoLaunch/tidepool_tabs.py; ...`, or `iTerm2 not found ...`), a line about the config, and `tidepool: next: run tidepool iterm once, ...`. Exit status 0. Then `tidepool 0.10.0`.
+**Expect:** Lines `tidepool: installing from https://github.com/rappdw/tidepool/archive/build.tar.gz`, `tidepool: using Python 3.x.y at /usr/bin/python3` (or Homebrew's), `tidepool: installed tidepool 0.11.0 at /Users/YOU/.local/bin/tidepool` (`updated` on a re-run), a line about the iTerm2 script (`installed the iTerm2 script at .../Scripts/AutoLaunch/tidepool_tabs.py; ...`, or `iTerm2 not found ...`), a line about the config, and `tidepool: next: run tidepool iterm once, ...`. Exit status 0. Then `tidepool 0.11.0`.
 
 **If not:** Report the whole output (home folder and host names replaced).
 
@@ -53,7 +53,7 @@ command -v tidepool
 tidepool --version
 ```
 
-**Expect:** `/Users/YOU/.local/bin/tidepool`, then `tidepool 0.10.0`.
+**Expect:** `/Users/YOU/.local/bin/tidepool`, then `tidepool 0.11.0`.
 
 **If not:** If the installer printed a note about `PATH`, add the line it showed to your shell start-up file and open a new terminal first.
 
@@ -96,7 +96,7 @@ curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh | b
 curl -fsSL https://raw.githubusercontent.com/rappdw/tidepool/main/install.sh | bash
 ```
 
-**Expect:** The second run prints `tidepool: updated tidepool 0.10.0 at /Users/YOU/.local/bin/tidepool` and `tidepool: the iTerm2 script at ... is up to date`.
+**Expect:** The second run prints `tidepool: updated tidepool 0.11.0 at /Users/YOU/.local/bin/tidepool` and `tidepool: the iTerm2 script at ... is up to date`.
 
 **If not:** Before `main` is promoted the same lines stop with `tidepool: error: ... is not a tidepool source (no tidepool/...)`; that only means `main` has not been promoted.
 
@@ -127,7 +127,7 @@ sed -n 3p ~/.local/bin/tidepool
 tidepool upgrade --check --ref build; echo "exit $?"
 ```
 
-**Expect:** The first check prints `installed: tidepool 0.10.0+XXXXXXX` (the version I1 showed), `available: tidepool ... at build (commit XXXXXXX)`, `up to date` and `exit 0`. If `build` moved since I1, it prints `update available; run: tidepool upgrade --ref build` and `exit 10` instead. The upgrade prints `tidepool: upgrade: installing build with https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh`, then the installer's lines as in I1 with `updated` instead of `installed`, and `exit 0`. Both `sed` lines are identical: the same Python path and library folder. The last check says `up to date`, `exit 0`.
+**Expect:** The first check prints `installed: tidepool 0.11.0+XXXXXXX` (the version I1 showed), `available: tidepool ... at build (commit XXXXXXX)`, `up to date` and `exit 0`. If `build` moved since I1, it prints `update available; run: tidepool upgrade --ref build` and `exit 10` instead. The upgrade prints `tidepool: upgrade: installing build with https://raw.githubusercontent.com/rappdw/tidepool/build/install.sh`, then the installer's lines as in I1 with `updated` instead of `installed`, and `exit 0`. Both `sed` lines are identical: the same Python path and library folder. The last check says `up to date`, `exit 0`.
 
 **If not:** Report the whole output (home folder replaced).
 
